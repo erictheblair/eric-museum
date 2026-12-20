@@ -895,14 +895,14 @@ a.st-bar:hover{background:color-mix(in srgb,var(--ink) 6%,transparent)}
 
 <script>
 "use strict";
-const APP_VERSION = "2026.11.27.3";
+const APP_VERSION = "2026.12.20.1";
 /* ============================================================
    Collection presets and data model
    ============================================================ */
 const CONDITIONS = ["Mint","Near Mint","Excellent","Very Good","Good","Fair","Poor"];
 const PRESETS = [
   {id:"records", name:"Records", icon:"🎵", maker:"Artist", fields:[
-    {k:"category",l:"Category",dd:1},
+    {k:"category",l:"Category",dd:1},{k:"series",l:"Series",dd:1},{k:"seriesNo",l:"Volume / # in series"},
     {k:"size",l:"Size",opts:["7\"","10\"","12\""]},
     {k:"format",l:"Format",opts:["LP","2×LP","3×LP","EP","Single","Box set","78","Picture disc","Flexi disc"]},
     {k:"color",l:"Vinyl color",opts:["Black","Clear","White","Red","Orange","Yellow","Green","Blue","Purple","Pink","Gold","Silver","Smoke","Splatter","Marble","Swirl","Half & half","Glow in the dark"]},{k:"label",l:"Label"},{k:"catno",l:"Catalog #"},
@@ -3222,7 +3222,9 @@ function mergeResult(it, r, overwrite){
   ["title","maker","year"].forEach(k => { if(r[k] && (overwrite || !it[k])) it[k] = r[k]; });
   it.fields = it.fields || {}; it.extra = it.extra || []; it.media = it.media || [];
   const gf = coll(it.collectionId).fields, norm = x => String(x).toLowerCase().replace(/[^a-z0-9]/g,"");
-  Object.entries(r.fields||{}).forEach(([k,v]) => { if(v && (overwrite || !it.fields[k]) && gf.some(f=>f.k===k)) it.fields[k] = v; });
+  // A looked-up value for an add-as-you-go list takes the list's spelling when it's the same words ("Ultra-Lounge" → your "Ultra Lounge").
+  const snap = (f, v) => f && f.dd ? (f.opts||[]).find(o => norm(o) === norm(v)) || v : v;
+  Object.entries(r.fields||{}).forEach(([k,v]) => { if(v && (overwrite || !it.fields[k]) && gf.some(f=>f.k===k)) it.fields[k] = snap(gf.find(f=>f.k===k), v); });
   if(r.barcode && !it.barcode) it.barcode = r.barcode;
   if((r.tracks||[]).length && (overwrite || !(it.tracks||[]).length)) it.tracks = r.tracks;
   if(Array.isArray(r.credits) && (r.credits.length ? overwrite || !(it.credits||[]).length : !Array.isArray(it.credits))) it.credits = r.credits;
@@ -3230,7 +3232,7 @@ function mergeResult(it, r, overwrite){
   Object.entries(r.named||{}).forEach(([label, v]) => {
     if(!v) return; v = String(v);
     const f = gf.find(f => norm(f.l) === norm(label) || norm(f.l).startsWith(norm(label)));
-    if(f){ if(keyed.has(f.k)) return; if(overwrite || !it.fields[f.k]) it.fields[f.k] = v; return; }
+    if(f){ if(keyed.has(f.k)) return; if(overwrite || !it.fields[f.k]) it.fields[f.k] = snap(f, v); return; }
     if(gf.some(f => keyed.has(f.k) && norm(f.l).includes(norm(label)))) return;
     const ex = it.extra.find(e => norm(e.l) === norm(label));
     if(ex){ if(overwrite) ex.v = v; } else it.extra.push({l:label, v});
@@ -3369,10 +3371,12 @@ async function releaseDetails(ref, yearHint){
     const credits = role => [...new Set((j.extraartists||[]).filter(a => new RegExp("\\b" + role + "\\b", "i").test(a.role||"") && !a.tracks).map(a => (a.anv || a.name || "").replace(/\s*\(\d+\)$/,"")))].join(", ");
     const people = creditList([...(j.extraartists||[]), ...(j.tracklist||[]).flatMap(t => [...(t.extraartists||[]), ...(t.sub_tracks||[]).flatMap(x => x.extraartists||[])])].map(a => [a.anv || a.name, a.role]));
     out = {tracks, credits:people, named:{"Genre":(j.genres||[]).join(", "), "Style":(j.styles||[]).join(", "), "Producer":credits("Producer"), "Released":j.released && j.released.length > 4 ? j.released : ""}};
+    // The series a release is part of (e.g. Ultra-Lounge, Vol. 16). Discogs adds " (2)" to tell same-named series apart; that's dropped.
+    const sr = (j.series||[])[0]; if(sr && sr.name){ out.named.Series = sr.name.replace(/\s*\(\d+\)$/, ""); if(sr.catno && !/^none$/i.test(sr.catno)) out.named.Volume = sr.catno; }
     const a0 = (j.artists||[])[0] || {};
     out.band = {name:a0.name, dgId:a0.id, years:[j.year, yearHint], credited:people.map(c => c.n)};
   } else {
-    const j = await getJSON("https://musicbrainz.org/ws/2/release/" + ref.mb + "?fmt=json&inc=recordings+genres+artist-rels+recording-level-rels+artist-credits+release-groups");
+    const j = await getJSON("https://musicbrainz.org/ws/2/release/" + ref.mb + "?fmt=json&inc=recordings+genres+artist-rels+recording-level-rels+artist-credits+release-groups+series-rels+release-group-level-rels");
     const relRole = x => x.type === "instrument" ? (x.attributes||[]).filter(a => !/^(additional|guest|solo)$/.test(a)).join(", ") || "instruments" : x.type === "vocal" ? ((x.attributes||[]).join(", ") || "vocals") : x.type;
     const rels = [...(j.relations||[]), ...(j.media||[]).flatMap(m => (m.tracks||[]).flatMap(t => ((t.recording||{}).relations||[])))].filter(x => x.artist);
     const media = j.media || [], tracks = [];
@@ -3381,6 +3385,8 @@ async function releaseDetails(ref, yearHint){
       (m.tracks||[]).forEach(t => tracks.push({p:t.number || String(t.position||""), t:t.title || (t.recording||{}).title || "", d:fmtMs(t.length || (t.recording||{}).length)}));
     });
     out = {tracks, credits:creditList(rels.map(x => [x["target-credit"] || x.artist.name, relRole(x).replace(/^\w/, c => c.toUpperCase())])), named:{"Genre":(j.genres||[]).map(g => g.name).slice(0, 4).map(g => g.replace(/\b\w/g, c => c.toUpperCase())).join(", "), "Released":(j.date||"").length > 4 ? j.date : ""}};
+    const sr = [...(j.relations||[]), ...((j["release-group"]||{}).relations||[])].find(x => x.series && x.series.name);
+    if(sr){ out.named.Series = sr.series.name; const n = (sr["attribute-values"]||{}).number; if(n) out.named.Volume = /^\d/.test(n) ? "Vol. " + n : n; }
     const a0 = ((j["artist-credit"]||[])[0] || {}).artist || {};
     out.band = {name:a0.name, mbid:a0.id, years:[(j["release-group"]||{})["first-release-date"], j.date, yearHint], credited:out.credits.map(c => c.n)};
   }
@@ -4848,7 +4854,7 @@ const ASK_STOP = new Set(("a an the i my me do does did have has had is are was 
 const ASK_ITEM = ["album","albums","record","records","lp","lps","piece","pieces","item","items","title","titles","release","releases","disc","discs","cd","cds",
   "book","books","movie","movies","film","films","thing","things","laserdisc","laserdiscs","vinyl","vinyls","single","singles","ep","eps"];
 const ASK_SONG = ["song","songs","track","tracks","tune","tunes"];
-const ASK_GROUP = {genre:"genre", genres:"genre", style:"style", styles:"style", label:"label", labels:"label", format:"format", formats:"format", size:"size", sizes:"size", color:"color", colors:"color",
+const ASK_GROUP = {genre:"genre", genres:"genre", series:"series", style:"style", styles:"style", label:"label", labels:"label", format:"format", formats:"format", size:"size", sizes:"size", color:"color", colors:"color",
   decade:"decade", decades:"decade", era:"decade", eras:"decade", year:"year", years:"year", condition:"condition", conditions:"condition", grade:"condition", grades:"condition", tag:"tag", tags:"tag",
   location:"location", locations:"location", shelf:"location", shelves:"location", room:"location", rooms:"location", box:"location", boxes:"location", crate:"location", crates:"location", bin:"location", bins:"location", drawer:"location", drawers:"location", cabinet:"location", place:"f:place", places:"f:place", attraction:"f:place", attractions:"f:place", gallery:"gallery", galleries:"gallery", collections:"gallery", category:"gallery", categories:"gallery",
   source:"source", sources:"source", store:"source", stores:"source", shop:"source", shops:"source", seller:"source", country:"pressing", countries:"pressing", pressing:"pressing", publisher:"publisher", publishers:"publisher"};
