@@ -694,6 +694,19 @@ ol.tracks li.tgap{display:block;padding:0;height:10px;border-bottom:0}
 .pe-crop i.ed[data-h=w],.pe-crop i.ed[data-h=e]{top:50%;margin-top:-24px;cursor:ew-resize}
 .pe-crop i.ed[data-h=w]{left:-24px}.pe-crop i.ed[data-h=e]{right:-24px}
 .pe-crop i.ed[data-h=w]::after,.pe-crop i.ed[data-h=e]::after{width:6px;height:30px}
+/* Corners mode in the photo editor */
+.pe-stage{position:relative}
+.pe-q{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible}
+.pe-q .sh{fill:rgba(0,0,0,.6)}
+.pe-q polygon{fill:none;stroke:#fff;stroke-width:2;vector-effect:non-scaling-stroke}
+.pe-qh{position:absolute;inset:0;pointer-events:none}
+.pe-qh i{position:absolute;width:48px;height:48px;margin:-24px 0 0 -24px;pointer-events:auto;touch-action:none;cursor:move;display:flex;align-items:center;justify-content:center}
+.pe-qh i::after{content:"";width:20px;height:20px;border-radius:50%;border:3px solid #fff;background:rgba(255,255,255,.25);box-shadow:0 0 0 1px rgba(0,0,0,.45),0 1px 4px rgba(0,0,0,.5)}
+.pe-qh i.ed{margin:0}
+.pe-qh i.ed::after{width:30px;height:6px;border:0;border-radius:3px;background:#fff}
+.pe-qh.still i{display:none}
+.pe-loupe{position:absolute;top:10px;width:132px;height:132px;border-radius:50%;border:3px solid #fff;box-shadow:0 4px 16px rgba(0,0,0,.6);z-index:3;pointer-events:none;background:#111}
+.pe-loupe[hidden],.pe-q[hidden],.pe-qh[hidden],.pe-crop[hidden],.pe-sls[hidden]{display:none}
 /* Big round drag handle for fast scrolling long pages (iPhone won't let pages restyle its own scroll bar) */
 #fsc{position:fixed;right:max(4px,env(safe-area-inset-right));top:0;z-index:18;width:46px;height:62px;border-radius:23px;background:var(--surface);border:1px solid var(--line);box-shadow:0 4px 14px rgba(0,0,0,.22);display:flex;align-items:center;justify-content:center;color:var(--muted);touch-action:none;cursor:grab;opacity:0;pointer-events:none;transition:opacity .3s;user-select:none;-webkit-user-select:none}
 #fsc.on{opacity:1;pointer-events:auto}
@@ -913,7 +926,7 @@ a.st-bar:hover{background:color-mix(in srgb,var(--ink) 6%,transparent)}
 
 <script>
 "use strict";
-const APP_VERSION = "2026.12.21.6";
+const APP_VERSION = "2026.12.21.7";
 /* ============================================================
    Collection presets and data model
    ============================================================ */
@@ -2472,70 +2485,183 @@ function rotated(src, quarter, deg){
   const iw = w0*k/W, ih = h0*k/H;
   return {c, inner:{x:(1-iw)/2, y:(1-ih)/2, w:iw, h:ih}};
 }
-// Find a jacket/sleeve/card/frame by its four straight edges (or three, when one runs off the photo).
-// Straight-line votes (Hough) only count pixels whose edge runs the right way; then every pairing of top/bottom
-// and left/right lines is checked along its whole length, and the biggest rectangle whose sides are all really
-// there wins, so the jacket beats any box printed on its art. Returns {x,y,w,h,angle} as fractions, or null.
-function findRect(canvas){
-  const sm = scaledCanvas(canvas, 480), W = sm.width, H = sm.height, N = W*H, d = sm.getContext("2d").getImageData(0,0,W,H).data;
-  // Edges from colour, not just brightness: a teal jacket on a brown table can be equally bright
-  const ch = [0,1,2].map(c => { let v = new Float32Array(N); for(let i=0;i<N;i++) v[i] = d[i*4+c];
-    for(let pass=0; pass<2; pass++){ const o = new Float32Array(N);   // soften fine texture (wood grain, carpet, print dots)
-      for(let y=0;y<H;y++) for(let x=0;x<W;x++){ let s=0,n=0; for(let dy=-1;dy<=1;dy++){ const yy=y+dy; if(yy<0||yy>=H) continue; for(let dx=-1;dx<=1;dx++){ const xx=x+dx; if(xx<0||xx>=W) continue; s+=v[yy*W+xx]; n++; } } o[y*W+x]=s/n; }
-      v = o; }
-    return v; });
+// Find the four corners of a flat piece (jacket, sleeve, book, card, cel, frame) even when the photo was taken at an angle.
+// Edges come from colour (not just brightness), thinned to one pixel. Straight lines are voted for only by edge pixels that
+// point the right way. Then every top/bottom and left/right pairing is checked along its whole length (each side must
+// really be there, end to end), and the biggest four-sided shape that passes wins, so the jacket beats any box printed on its art.
+// A side that runs off the photo can stand in as the photo's own edge (at most one). Returns corners as fractions of the canvas,
+// in order top-left, top-right, bottom-right, bottom-left, with a confidence 0..1; or null.
+function findQuad(canvas){
+  const sm = scaledCanvas(canvas, 512), W = sm.width, H = sm.height, N = W*H, d = sm.getContext("2d").getImageData(0,0,W,H).data;
+  // Soften fine texture (wood grain, carpet, print dots) with a small Gaussian on each colour channel
+  const blur = v => { const k = [1,4,6,4,1], t = new Float32Array(N), o = new Float32Array(N);
+    for(let y=0;y<H;y++) for(let x=0;x<W;x++){ let s=0, n=0; for(let j=-2;j<=2;j++){ const xx=x+j; if(xx<0||xx>=W) continue; s+=v[y*W+xx]*k[j+2]; n+=k[j+2]; } t[y*W+x]=s/n; }
+    for(let y=0;y<H;y++) for(let x=0;x<W;x++){ let s=0, n=0; for(let j=-2;j<=2;j++){ const yy=y+j; if(yy<0||yy>=H) continue; s+=t[yy*W+x]*k[j+2]; n+=k[j+2]; } o[y*W+x]=s/n; }
+    return o; };
+  const ch = [0,1,2].map(c => { const v = new Float32Array(N); for(let i=0;i<N;i++) v[i] = d[i*4+c]; return blur(blur(v)); });
   const gx = new Float32Array(N), gy = new Float32Array(N), mag = new Float32Array(N);
   for(let y=1;y<H-1;y++) for(let x=1;x<W-1;x++){ const i=y*W+x;
-    for(const Lu of ch){ const ax = Lu[i-W+1]+2*Lu[i+1]+Lu[i+W+1]-Lu[i-W-1]-2*Lu[i-1]-Lu[i+W-1], ay = Lu[i+W-1]+2*Lu[i+W]+Lu[i+W+1]-Lu[i-W-1]-2*Lu[i-W]-Lu[i-W+1], m = Math.hypot(ax, ay);
+    for(const Lu of ch){ const ax = Lu[i-W+1]+2*Lu[i+1]+Lu[i+W+1]-Lu[i-W-1]-2*Lu[i-1]-Lu[i+W-1], ay = Lu[i+W-1]+2*Lu[i+W]+Lu[i+W+1]-Lu[i-W-1]-2*Lu[i-W]-Lu[i-W+1], m = ax*ax + ay*ay;
       if(m > mag[i]){ mag[i] = m; gx[i] = ax; gy[i] = ay; } } }
-  const ms = Array.from(mag).sort((a,b)=>a-b), T = Math.max(40, Math.min(ms[Math.floor(N*.85)] * .7, 160));
-  const hor = i => mag[i] > T && Math.abs(gx[i]) <= Math.abs(gy[i]) * .6, ver = i => mag[i] > T && Math.abs(gy[i]) <= Math.abs(gx[i]) * .6;
-  const AMAX = 20, AST = .5, NA = Math.round(2*AMAX/AST) + 1, tans = Array.from({length:NA}, (_,k) => Math.tan((-AMAX + k*AST) * Math.PI/180));
-  // Lines: horizontal-ish y = c + (x - W/2)·t, vertical-ish x = c + (y - H/2)·t
-  const lines = (vert) => { const L = vert ? W : H, acc = new Float32Array(NA * L), ok = vert ? ver : hor;
-    for(let y=1;y<H-1;y++) for(let x=1;x<W-1;x++){ const i=y*W+x; if(!ok(i)) continue;
-      const u = vert ? x : y, v = vert ? y - H/2 : x - W/2;
-      for(let k=0;k<NA;k++){ const c = Math.round(u - v*tans[k]); if(c >= 0 && c < L) acc[k*L + c]++; } }
-    const out = [], minV = Math.min(W,H) * .15;
-    for(let k=0;k<NA;k++) for(let c=0;c<L;c++){ const v = acc[k*L+c]; if(v < minV) continue; let peak = true;
-      for(let dk=-4; dk<=4 && peak; dk++) for(let dc=-4; dc<=4; dc++){ const kk=k+dk, cc=c+dc; if(kk<0||kk>=NA||cc<0||cc>=L||(!dk&&!dc)) continue; const w = acc[kk*L+cc]; if(w > v || (w === v && (dk < 0 || (!dk && dc < 0)))){ peak = false; break; } }
-      if(peak) out.push({c, t:tans[k], a:-AMAX + k*AST, v}); }
-    return out.sort((p,q) => q.v - p.v).slice(0, 24); };
-  const hs = lines(false), vs = lines(true);
+  for(let i=0;i<N;i++) mag[i] = Math.sqrt(mag[i]);
+  // Thin edges to a single pixel along the gradient, keep the clearly strong ones
+  const ms = Float32Array.from(mag).sort(), T = Math.max(10, Math.min(ms[Math.floor(N*.9)] * .3, 60));
+  const edge = new Uint8Array(N);
+  for(let y=2;y<H-2;y++) for(let x=2;x<W-2;x++){ const i=y*W+x, m=mag[i]; if(m < T) continue;
+    const ax = Math.abs(gx[i]), ay = Math.abs(gy[i]); let a, b;
+    if(ax > ay*2.414){ a = i-1; b = i+1; } else if(ay > ax*2.414){ a = i-W; b = i+W; }
+    else if(gx[i]*gy[i] > 0){ a = i-W-1; b = i+W+1; } else { a = i-W+1; b = i+W-1; }
+    if(m >= mag[a] && m > mag[b]) edge[i] = 1; }
+  // Hough: normal angle θ (0..180°, 0.5° steps), distance ρ from the centre. Each edge pixel votes only near its own direction.
+  const NT = 360, DR = Math.ceil(Math.hypot(W,H)/2) + 2, NR = 2*DR + 1, cs = new Float32Array(NT), sn = new Float32Array(NT);
+  for(let k=0;k<NT;k++){ const a = k*Math.PI/NT; cs[k] = Math.cos(a); sn[k] = Math.sin(a); }
+  const acc = new Float32Array(NT*NR), cx = W/2, cy = H/2;
+  for(let y=2;y<H-2;y++) for(let x=2;x<W-2;x++){ const i=y*W+x; if(!edge[i]) continue;
+    let a = Math.atan2(gy[i], gx[i]); if(a < 0) a += Math.PI; if(a >= Math.PI) a -= Math.PI;
+    const k0 = Math.round(a/Math.PI*NT), X = x - cx, Y = y - cy;
+    for(let dk=-6; dk<=6; dk++){ const k = ((k0+dk) % NT + NT) % NT, r = X*cs[k] + Y*sn[k], ri = Math.round(r) + DR;
+      acc[k*NR + ri] += 1; } }
+  const peaks = [], minV = Math.min(W,H) * .1;
+  for(let k=0;k<NT;k++) for(let r=1;r<NR-1;r++){ const v = acc[k*NR+r]; if(v < minV) continue; let peak = true;
+    for(let dk=-3; dk<=3 && peak; dk++){ const kk = ((k+dk) % NT + NT) % NT, flip = (k+dk < 0 || k+dk >= NT);
+      for(let dr=-3; dr<=3; dr++){ if(!dk && !dr) continue; const rr = flip ? NR-1-(r+dr) : r+dr; if(rr<0||rr>=NR) continue;
+        const w = acc[kk*NR+rr]; if(w > v || (w === v && (dk < 0 || (!dk && dr < 0)))){ peak = false; break; } } }
+    if(peak) peaks.push({k, r:r-DR, v}); }
+  peaks.sort((p,q) => q.v - p.v);
+  // A line: points p with p·n = ρ (centred coords); direction u = (-sinθ, cosθ).
+  // Hough lines are only as exact as its grid (½°, 1px); fit each one to its own edge pixels so it runs true end to end.
+  const refine = ln => { for(const band of [3, 1.6]){ const ux = -ln.ny, uy = ln.nx, L = Math.hypot(W,H)/2; let n=0, sx=0, sy=0, sxx=0, syy=0, sxy=0;
+      for(let s=-L; s<=L; s++){ const px = ln.nx*ln.r + ux*s + cx, py = ln.ny*ln.r + uy*s + cy;
+        for(let o=-Math.ceil(band); o<=Math.ceil(band); o++){ const x = Math.round(px + ln.nx*o), y = Math.round(py + ln.ny*o); if(x<2||y<2||x>=W-2||y>=H-2) continue;
+          const i = y*W+x; if(!edge[i]) continue; const dd = (x-cx)*ln.nx + (y-cy)*ln.ny - ln.r; if(Math.abs(dd) > band) continue;
+          if(Math.abs(gx[i]*ln.nx + gy[i]*ln.ny) < .93*Math.hypot(gx[i],gy[i])) continue;
+          const X = x-cx, Y = y-cy; n++; sx+=X; sy+=Y; sxx+=X*X; syy+=Y*Y; sxy+=X*Y; } }
+      if(n < 10) return ln; const mx = sx/n, my = sy/n, a = sxx/n-mx*mx, b = sxy/n-mx*my, c = syy/n-my*my;
+      // normal = eigenvector of the smaller eigenvalue
+      const th = .5*Math.atan2(2*b, a-c), dx = Math.cos(th), dy = Math.sin(th); let nx = -dy, ny = dx;
+      if(nx*ln.nx + ny*ln.ny < 0){ nx = -nx; ny = -ny; }
+      ln = {nx, ny, r:nx*mx + ny*my, k:ln.k}; }
+    return ln; };
+  const mk = (k, r) => refine({nx:cs[k], ny:sn[k], r, k}); const hs = [], vs = [];
+  for(const p of peaks){ const ln = mk(p.k, p.r), deg = p.k/NT*180;   // normal angle: ~90° → horizontal line, ~0/180° → vertical line
+    const set = deg > 45 && deg < 135 ? hs : vs; if(set.length >= 40) continue;
+    // two peaks that settle onto the same line after fitting are one line
+    const ends = l => { const ux = -l.ny, uy = l.nx, s = Math.hypot(W,H)/2; return [l.nx*l.r + ux*s, l.ny*l.r + uy*s, l.nx*l.r - ux*s, l.ny*l.r - uy*s]; }, e1 = ends(ln);
+    if(set.some(l => { const e2 = ends(l); return Math.hypot(e1[0]-e2[0], e1[1]-e2[1]) < 2 && Math.hypot(e1[2]-e2[2], e1[3]-e2[3]) < 2; })) continue;
+    set.push(ln); if(hs.length >= 40 && vs.length >= 40) break; }
   // The photo's own edges stand in for a side that runs off the picture
-  hs.push({c:0, t:0, a:0, edge:true}, {c:H-1, t:0, a:0, edge:true}); vs.push({c:0, t:0, a:0, edge:true}, {c:W-1, t:0, a:0, edge:true});
-  const cross = (h, v) => { // y = h.c + (x - W/2) h.t ; x = v.c + (y - H/2) v.t
-    const y = (h.c + (v.c - W/2 - H/2*v.t) * h.t) / (1 - h.t*v.t), x = v.c + (y - H/2) * v.t; return [x, y]; };
-  const memo = new Map();
-  const support = (ln, vert, p, q) => { const key = (vert?"v":"h") + ln.c + ":" + ln.a + ":" + Math.round(p) + ":" + Math.round(q); if(memo.has(key)) return memo.get(key);
-    const a = Math.min(p,q), b = Math.max(p,q), m = (b - a) * .05, ok = vert ? ver : hor; let hit = 0, n = 0;
-    for(let s = a + m; s <= b - m; s++){ n++; const u = vert ? ln.c + (s - H/2)*ln.t : ln.c + (s - W/2)*ln.t;
-      for(let o=-2;o<=2;o++){ const uu = Math.round(u + o), x = vert ? uu : Math.round(s), y = vert ? Math.round(s) : uu;
-        if(x<1||y<1||x>=W-1||y>=H-1) continue; if(ok(y*W+x)){ hit++; break; } } }
-    const r = n ? hit/n : 0; memo.set(key, r); return r; };
+  const B = [{nx:0, ny:1, r:-cy, edge:1}, {nx:0, ny:1, r:H-1-cy, edge:1}, {nx:1, ny:0, r:-cx, edge:1}, {nx:1, ny:0, r:W-1-cx, edge:1}];
+  hs.push(B[0], B[1]); vs.push(B[2], B[3]);
+  // Edge support along a line: for each step along it, is there an edge pixel within 2px pointing the right way?
+  // Kept as a running count along the line so any stretch can be scored at once.
+  const prof = ln => { if(ln.p) return ln.p;
+    const ux = -ln.ny, uy = ln.nx, L = Math.ceil(Math.hypot(W,H)), s0 = -L/2, arr = new Int32Array(L+1), pol = new Int32Array(L+1);
+    for(let s=0; s<L; s++){ const px = ln.nx*ln.r + ux*(s0+s), py = ln.ny*ln.r + uy*(s0+s); let hit = 0, sg = 0;
+      for(let o=-2;o<=2 && !hit;o++){ const x = Math.round(px + ln.nx*o + cx), y = Math.round(py + ln.ny*o + cy); if(x<2||y<2||x>=W-2||y>=H-2) continue;
+        const i = y*W+x; if(!edge[i]) continue; const g = Math.hypot(gx[i], gy[i]), c = (gx[i]*ln.nx + gy[i]*ln.ny) / g;
+        if(Math.abs(c) > .93){ hit = 1; sg = c > 0 ? 1 : -1; } }
+      arr[s+1] = arr[s] + hit; pol[s+1] = pol[s] + sg; }
+    return ln.p = {arr, pol, s0, L}; };
+  const along = (ln, P) => -ln.ny*(P[0]-cx) + ln.nx*(P[1]-cy);   // position of point P along the line
+  const support = (ln, P, Q) => { const p = prof(ln); let a = along(ln,P) - p.s0, b = along(ln,Q) - p.s0; if(a > b) [a,b] = [b,a];
+    const len = b - a, m = Math.max(2, len*.025), fe = (x, y) => { x = Math.max(0, Math.round(x)); y = Math.min(p.L, Math.round(y)); return y - x < 4 ? null : (p.arr[y]-p.arr[x])/(y-x); };
+    const A = a + m, Bq = b - m; if(Bq - A < 8) return {f:0, end:0, pol:0, ext:0};
+    // The edge has to reach right into both corners, so a side can't run on past the piece's corner along some other line.
+    const e = Math.max(6, len*.1);
+    // And a line that carries on well past both corners is usually the room (a table edge, a floor seam), not the piece.
+    const x1 = fe(a - m - e, a - m), x2 = fe(b + m, b + m + e);
+    return {f:fe(A,Bq), end:Math.min(fe(A, A+e), fe(Bq-e, Bq)), pol:Math.abs(p.pol[Math.round(Bq)]-p.pol[Math.round(A)]) / Math.max(1, p.arr[Math.round(Bq)]-p.arr[Math.round(A)]),
+      ext: x1 == null || x2 == null ? 0 : Math.min(x1, x2)}; };
+  const cross = (a, b) => { const det = a.nx*b.ny - a.ny*b.nx; if(Math.abs(det) < 1e-6) return null;
+    return [(a.r*b.ny - b.r*a.ny)/det + cx, (a.nx*b.r - b.nx*a.r)/det + cy]; };
+  const ang = (a, b, c) => { const ux = a[0]-b[0], uy = a[1]-b[1], vx = c[0]-b[0], vy = c[1]-b[1]; return Math.acos(Math.max(-1, Math.min(1, (ux*vx+uy*vy)/Math.hypot(ux,uy)/Math.hypot(vx,vy)))) * 180/Math.PI; };
+  const inside = P => P[0] > -W*.02 && P[0] < W*1.02 && P[1] > -H*.02 && P[1] < H*1.02;
+  const hpos = ln => ln.edge ? ln.r : ln.r / ln.ny, vpos = ln => ln.edge ? ln.r : ln.r / ln.nx;
+  const HS = hs.map(l => ({l, c:hpos(l)})).sort((a,b) => a.c - b.c), VS = vs.map(l => ({l, c:vpos(l)})).sort((a,b) => a.c - b.c);
   let best = null;
-  for(const t of hs) for(const b of hs){ if(b.c - t.c < H*.25 || (!t.edge && !b.edge && Math.abs(t.a - b.a) > 2.5)) continue;
-    for(const l of vs) for(const r of vs){ if(r.c - l.c < W*.25 || (!l.edge && !r.edge && Math.abs(l.a - r.a) > 2.5)) continue;
-      const real = [t,b,l,r].filter(s => !s.edge); if(real.length < 3) continue;
-      const ha = [t,b].filter(s => !s.edge).map(s => s.a), va = [l,r].filter(s => !s.edge).map(s => -s.a);
-      const tilt = [...ha, ...va].reduce((s,v) => s+v, 0) / (ha.length + va.length);
-      if([...ha, ...va].some(v => Math.abs(v - tilt) > 3)) continue;   // the sides have to be square to each other
-      const tl = cross(t,l), tr = cross(t,r), bl = cross(b,l), br = cross(b,r);
-      const area = Math.abs((tr[0]-tl[0])*(bl[1]-tl[1]) - (tr[1]-tl[1])*(bl[0]-tl[0]));
-      const all4 = real.length === 4;   // four real sides beat three; then the bigger rectangle wins
-      if(area < N*.12 || (best && (best.all4 && !all4 || best.all4 === all4 && area <= best.area))) continue;
-      const sup = [];
-      if(!t.edge) sup.push(support(t, false, tl[0], tr[0])); if(!b.edge) sup.push(support(b, false, bl[0], br[0]));
-      if(!l.edge) sup.push(support(l, true, tl[1], bl[1])); if(!r.edge) sup.push(support(r, true, tr[1], br[1]));
-      if(Math.min(...sup) < .6 || sup.reduce((s,v)=>s+v,0)/sup.length < .72) continue;
-      best = {area, tilt, pts:[tl,tr,bl,br], all4}; } }
+  for(let ti=0; ti<HS.length; ti++) for(let bi=ti+1; bi<HS.length; bi++){ const t = HS[ti].l, b = HS[bi].l; if(HS[bi].c - HS[ti].c < H*.18) continue;
+    for(let li=0; li<VS.length; li++) for(let ri=li+1; ri<VS.length; ri++){ const l = VS[li].l, r = VS[ri].l; if(VS[ri].c - VS[li].c < W*.18) continue;
+      if((t.edge|0) + (b.edge|0) + (l.edge|0) + (r.edge|0) > 1) continue;
+      const tl = cross(t,l), tr = cross(t,r), br = cross(b,r), bl = cross(b,l); if(!tl || !tr || !br || !bl) continue;
+      if(!inside(tl) || !inside(tr) || !inside(br) || !inside(bl)) continue;
+      const pts = [tl, tr, br, bl];
+      let area = 0; for(let i=0;i<4;i++){ const p = pts[i], q = pts[(i+1)%4]; area += p[0]*q[1] - q[0]*p[1]; } area /= 2;
+      if(area < N*.08) continue;
+      // Shape: a photographed rectangle — corners between 55° and 125°, opposite sides not wildly different
+      const A = [ang(bl,tl,tr), ang(tl,tr,br), ang(tr,br,bl), ang(br,bl,tl)]; if(A.some(a => a < 55 || a > 125)) continue;
+      const len = i => Math.hypot(pts[(i+1)%4][0]-pts[i][0], pts[(i+1)%4][1]-pts[i][1]);
+      if(Math.min(len(0),len(2)) / Math.max(len(0),len(2)) < .6 || Math.min(len(1),len(3)) / Math.max(len(1),len(3)) < .6) continue;
+      const sides = [[t,tl,tr],[r,tr,br],[b,br,bl],[l,bl,tl]].filter(s => !s[0].edge);
+      const all4 = sides.length === 4;
+      // four real sides always beat three (a side borrowed from the photo's edge)
+      if(best && best.all4 && !all4) continue;
+      const wgt = 1; if(best && best.all4 === all4 && area <= best.score) continue;   // can't beat the best even if perfect
+      const sup = sides.map(s => support(s[0], s[1], s[2]));
+      const fmin = Math.min(...sup.map(s => s.f)), fav = sup.reduce((s,v) => s + v.f, 0) / sup.length;
+      if(fmin < .55 || fav < .7 || sup.some(s => s.end < .35) || sup.filter(s => s.ext > .7).length >= 2) continue;
+      // Quality: how fully each side is there, how firmly it reaches its corners, and a small mark down for a line that
+      // carries on past the piece (often a table edge or floor seam lined up with it). Bigger shapes win among good ones.
+      const q = sup.reduce((a, s) => a + s.f * (.7 + .3*s.end) * (s.ext > .7 ? .85 : 1), 0) / sup.length, score = area * Math.sqrt(q) * wgt;
+      if(best && best.all4 === all4 && score <= best.score) continue;
+      best = {pts, area, all4, fmin, fav, q, score}; } }
   if(!best) return null;
-  const xs = best.pts.map(p => p[0]), ys = best.pts.map(p => p[1]), pad = Math.min(W,H) * .004;
-  const x0 = Math.max(0, Math.min(...xs) - pad), x1 = Math.min(W, Math.max(...xs) + 1 + pad), y0 = Math.max(0, Math.min(...ys) - pad), y1 = Math.min(H, Math.max(...ys) + 1 + pad);
-  if((x1-x0)/W > .97 && (y1-y0)/H > .97) return null;
-  return {x:x0/W, y:y0/H, w:(x1-x0)/W, h:(y1-y0)/H, angle: best.all4 && Math.abs(best.tilt) >= .5 ? -best.tilt : 0, rect:true};
+  if(best.area > N*.93) return null;   // that's just the photo itself
+  const conf = Math.max(0, Math.min(1, (best.q - .6) / .35)) * (best.all4 ? 1 : .8);
+  return {pts:best.pts.map(p => [Math.max(0, Math.min(1, p[0]/W)), Math.max(0, Math.min(1, p[1]/H))]), conf, all4:best.all4, q:best.q};
 }
-// Auto crop: trim plain background from around a piece, and nothing else.
+// Width : height of the real piece behind a photographed quad (corners in pixels, TL TR BR BL), allowing for the camera's angle.
+// Uses the camera-geometry method from Zhang & He's whiteboard scanner, with the photo's centre as the lens centre;
+// falls back to plain side lengths when the angle is too slight to tell, and snaps to square when it's close (records, laserdiscs).
+function quadAspect(P, W, H){
+  const side = (a, b) => Math.hypot(P[b][0]-P[a][0], P[b][1]-P[a][1]);
+  const simple = (side(0,1) + side(3,2)) / (side(0,3) + side(1,2));
+  const m = i => [P[i][0] - W/2, P[i][1] - H/2, 1];
+  const X = (a, b) => [a[1]*b[2]-a[2]*b[1], a[2]*b[0]-a[0]*b[2], a[0]*b[1]-a[1]*b[0]], dot = (a, b) => a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
+  // Zhang's labelling: m1 = (0,0), m2 = (w,0), m3 = (0,h), m4 = (w,h)
+  const m1 = m(0), m2 = m(1), m3 = m(3), m4 = m(2);
+  const k2 = dot(X(m1,m4), m3) / dot(X(m2,m4), m3), k3 = dot(X(m1,m4), m2) / dot(X(m3,m4), m2);
+  const n2 = m2.map((v,i) => k2*v - m1[i]), n3 = m3.map((v,i) => k3*v - m1[i]);
+  let r = simple;
+  if(Math.abs(n2[2]) > 1e-6 && Math.abs(n3[2]) > 1e-6){
+    const f2 = -(n2[0]*n3[0] + n2[1]*n3[1]) / (n2[2]*n3[2]), D = Math.max(W, H);
+    if(f2 > (D*.5)**2 && f2 < (D*4)**2){
+      const q = (n2[0]**2 + n2[1]**2)/f2 + n2[2]**2, s = (n3[0]**2 + n3[1]**2)/f2 + n3[2]**2, z = Math.sqrt(q/s);
+      if(z > simple*.75 && z < simple*1.33) r = z; } }
+  if(Math.abs(Math.log(r)) < .045) r = 1;
+  return r;
+}
+// Perspective map from the output rectangle (0..w, 0..h) to the photographed quad: returns [a..h] with
+// x = (a u + b v + c)/(g u + h v + 1), y = (d u + e v + f)/(g u + h v + 1)
+function rectToQuad(P, w, h){
+  const [[x0,y0],[x1,y1],[x2,y2],[x3,y3]] = P;
+  const sx = x0 - x1 + x2 - x3, sy = y0 - y1 + y2 - y3;
+  let a, b, c, d, e, f, g, hh;
+  if(Math.abs(sx) < 1e-9 && Math.abs(sy) < 1e-9){ a = x1-x0; b = x3-x0; c = x0; d = y1-y0; e = y3-y0; f = y0; g = 0; hh = 0; }
+  else { const dx1 = x1-x2, dx2 = x3-x2, dy1 = y1-y2, dy2 = y3-y2, den = dx1*dy2 - dx2*dy1;
+    g = (sx*dy2 - dx2*sy)/den; hh = (dx1*sy - sx*dy1)/den;
+    a = x1 - x0 + g*x1; b = x3 - x0 + hh*x3; c = x0; d = y1 - y0 + g*y1; e = y3 - y0 + hh*y3; f = y0; }
+  return [a/w, b/h, c, d/w, e/h, f, g/w, hh/h];
+}
+// Flatten the quad (corners in src pixels) into a w × h canvas, sampling smoothly.
+function warpQuad(src, P, w, h){
+  const xs = P.map(p => p[0]), ys = P.map(p => p[1]);
+  const X0 = Math.max(0, Math.floor(Math.min(...xs)) - 1), Y0 = Math.max(0, Math.floor(Math.min(...ys)) - 1);
+  const X1 = Math.min(src.width, Math.ceil(Math.max(...xs)) + 2), Y1 = Math.min(src.height, Math.ceil(Math.max(...ys)) + 2), SW = X1 - X0, SH = Y1 - Y0;
+  const sd = src.getContext("2d").getImageData(X0, Y0, SW, SH).data;
+  const [a,b,c,d,e,f,g,hh] = rectToQuad(P.map(p => [p[0]-X0, p[1]-Y0]), w, h);
+  const out = document.createElement("canvas"); out.width = w; out.height = h;
+  const ox = out.getContext("2d"), img = ox.createImageData(w, h), o = img.data;
+  // Downsizing a lot? Average a 2×2 spread so fine print doesn't sparkle.
+  for(let v=0; v<h; v++){ const vv = v + .5;
+    for(let u=0; u<w; u++){ const uu = u + .5, z = g*uu + hh*vv + 1, x = (a*uu + b*vv + c)/z - .5, y = (d*uu + e*vv + f)/z - .5;
+      let xi = Math.floor(x), yi = Math.floor(y), fx = x - xi, fy = y - yi;
+      if(xi < 0){ xi = 0; fx = 0; } if(yi < 0){ yi = 0; fy = 0; } if(xi >= SW-1){ xi = SW-2; fx = 1; } if(yi >= SH-1){ yi = SH-2; fy = 1; }
+      const i = (yi*SW + xi)*4, j = i + SW*4, k = (v*w + u)*4;
+      for(let ch=0; ch<3; ch++){ const t = sd[i+ch] + (sd[i+4+ch] - sd[i+ch])*fx, bt = sd[j+ch] + (sd[j+4+ch] - sd[j+ch])*fx; o[k+ch] = t + (bt - t)*fy; }
+      o[k+3] = 255; } }
+  ox.putImageData(img, 0, 0); return out;
+}
+// Fallback when there are no four straight sides to find (discs, pennies, figures): trim plain background from around a piece, and nothing else.
 // Background is learned from the photo's border and filled inward from the edges, stopping at outlines, so
 // everything the fill can't reach (the whole piece, art and all) is kept. Then it only trims a side when the
 // strip being cut away is plain, and only when the piece has a clean outline (rectangle or disc).
@@ -2543,7 +2669,6 @@ function findRect(canvas){
 function autoCropBox(canvas){
   const sm = scaledCanvas(canvas, 320), W = sm.width, H = sm.height, N = W*H, d = sm.getContext("2d").getImageData(0,0,W,H).data;
   if(Math.abs(W/H - 1) < .025) return {fail:"square"};   // square photos are almost always covers that are already cropped
-  const rect = findRect(canvas); if(rect) return rect;   // straight edges (jackets, sleeves, cards, frames) first
   const R = new Float32Array(N), G = new Float32Array(N), B = new Float32Array(N), Lu = new Float32Array(N);
   for(let y=0;y<H;y++) for(let x=0;x<W;x++){ let r=0,g=0,b=0,n=0;
     for(let dy=-1;dy<=1;dy++){ const yy=y+dy; if(yy<0||yy>=H) continue; for(let dx=-1;dx<=1;dx++){ const xx=x+dx; if(xx<0||xx>=W) continue; const k=(yy*W+xx)*4; r+=d[k]; g+=d[k+1]; b+=d[k+2]; n++; } }
@@ -2684,18 +2809,21 @@ function photoEditor(blob){
   return new Promise(async resolve => {
     let full; try{ full = await loadBitmap(blob); }catch(e){ alert(e.message); return resolve(null); }
     const prev = scaledCanvas(full, 1100);
-    let quarter = 0, deg = 0, R, crop, want = null, base = null, adj = {}, tab = "crop", comparing = false, raf = 0;
+    let quarter = 0, deg = 0, R, crop, want = null, quad = null, base = null, adj = {}, tab = "crop", comparing = false, raf = 0;
     const L = document.getElementById("layer");
     const sliders = ADJ_KEYS.map(([k, label]) => peSlider(k, label, -100, 100, 1)).join("");
     L.innerHTML = `<div class="pedit" id="pe">
       <div class="pe-top"><button type="button" class="iconbtn" id="peX">Cancel</button><b>Edit photo</b><button type="button" class="iconbtn primary" id="peOk">Done</button></div>
-      <div class="pe-stage" id="peStage"><div class="pe-wrap" id="peWrap"><canvas id="peC"></canvas><div class="pe-crop" id="peCrop"><i data-h="nw"></i><i data-h="ne"></i><i data-h="sw"></i><i data-h="se"></i><i class="ed" data-h="n"></i><i class="ed" data-h="s"></i><i class="ed" data-h="w"></i><i class="ed" data-h="e"></i></div></div></div>
+      <div class="pe-stage" id="peStage"><canvas class="pe-loupe" id="peLoupe" width="264" height="264" hidden></canvas><div class="pe-wrap" id="peWrap"><canvas id="peC"></canvas>
+        <svg class="pe-q" id="peQ" hidden preserveAspectRatio="none" aria-hidden="true"><path class="sh" fill-rule="evenodd"/><polygon/></svg>
+        <div class="pe-qh" id="peQH" hidden><i class="ed" data-e="0"></i><i class="ed" data-e="1"></i><i class="ed" data-e="2"></i><i class="ed" data-e="3"></i><i data-q="0"></i><i data-q="1"></i><i data-q="2"></i><i data-q="3"></i></div>
+        <div class="pe-crop" id="peCrop"><i data-h="nw"></i><i data-h="ne"></i><i data-h="sw"></i><i data-h="se"></i><i class="ed" data-h="n"></i><i class="ed" data-h="s"></i><i class="ed" data-h="w"></i><i class="ed" data-h="e"></i></div></div></div>
       <div class="pe-tools">
         <div class="pe-tabs" role="tablist"><button type="button" role="tab" data-tab="crop" class="on">Crop &amp; rotate</button><button type="button" role="tab" data-tab="adj">Light &amp; color</button></div>
         <div class="pe-pane" data-pane="crop">
-          <div class="pe-row"><button type="button" class="iconbtn" id="peL" title="Rotate left">⟲ Left</button><button type="button" class="iconbtn" id="peR" title="Rotate right">⟳ Right</button><button type="button" class="iconbtn" id="peAuto">✨ Auto crop</button><button type="button" class="iconbtn" id="peFull">Whole photo</button></div>
-          <div class="pe-sls" style="max-height:none">${peSlider("deg", "Straighten", -15, 15, .1, "°")}</div>
-          <div class="pe-hint">Drag a corner, or the bar on any side, to crop. Drag inside the box to move it. Auto crop only trims plain background around the piece.</div>
+          <div class="pe-row"><button type="button" class="iconbtn" id="peL" title="Rotate left">⟲ Left</button><button type="button" class="iconbtn" id="peR" title="Rotate right">⟳ Right</button><button type="button" class="iconbtn" id="peAuto">✨ Auto crop</button><button type="button" class="iconbtn" id="peMode" aria-pressed="false">◇ Corners</button><button type="button" class="iconbtn" id="peFull">Whole photo</button></div>
+          <div class="pe-sls" id="peDegRow" style="max-height:none">${peSlider("deg", "Straighten", -15, 15, .1, "°")}</div>
+          <div class="pe-hint" id="peHint"></div>
         </div>
         <div class="pe-pane" data-pane="adj" hidden>
           <div class="pe-row"><button type="button" class="iconbtn" id="peAutoL">✨ Auto light</button><button type="button" class="iconbtn" id="peCmp">Hold to compare</button><button type="button" class="iconbtn" id="peAdjReset">Reset</button></div>
@@ -2713,7 +2841,33 @@ function photoEditor(blob){
       if(cv.width !== R.c.width || cv.height !== R.c.height || !base){ cv.width = R.c.width; cv.height = R.c.height; }
       wrap.style.width = Math.round(R.c.width*s) + "px"; wrap.style.height = Math.round(R.c.height*s) + "px";
       Object.assign(box.style, {left:crop.x*100+"%", top:crop.y*100+"%", width:crop.w*100+"%", height:crop.h*100+"%"});
+      drawQuad();
     };
+    // Corners mode: four free corners that follow the piece's real edges, even when the photo was taken at an angle.
+    // On Done the piece is flattened out square-on. Corners are kept in pixels of the turned photo (R.c).
+    const qsvg = $("peQ"), qh = $("peQH"), loupe = $("peLoupe");
+    const drawQuad = () => { const on = !!quad; qsvg.toggleAttribute("hidden", !on); qh.hidden = !on; box.hidden = on; $("peDegRow").hidden = on;
+      $("peMode").classList.toggle("primary", on); $("peMode").setAttribute("aria-pressed", on);
+      $("peHint").textContent = on ? "Drag each corner onto a corner of the piece (a magnifier shows while you drag), or drag the bar on a side to move that side. Done flattens it out square-on."
+        : "Drag a corner, or the bar on any side, to crop. Drag inside the box to move it. ◇ Corners lets you set each corner separately for photos taken at an angle.";
+      if(!on) return; const W = R.c.width, H = R.c.height;
+      qsvg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+      const pts = quad.map(p => p[0].toFixed(1) + " " + p[1].toFixed(1));
+      qsvg.querySelector("path").setAttribute("d", `M0 0H${W}V${H}H0Z M${pts.join(" L")}Z`);
+      qsvg.querySelector("polygon").setAttribute("points", pts.join(" "));
+      qh.querySelectorAll("[data-q]").forEach(el => { const p = quad[+el.dataset.q]; el.style.left = p[0]/W*100 + "%"; el.style.top = p[1]/H*100 + "%"; });
+      qh.querySelectorAll("[data-e]").forEach(el => { const i = +el.dataset.e, a = quad[i], b = quad[(i+1)%4];
+        el.style.left = (a[0]+b[0])/2/W*100 + "%"; el.style.top = (a[1]+b[1])/2/H*100 + "%";
+        el.style.transform = `translate(-50%,-50%) rotate(${Math.atan2(b[1]-a[1], b[0]-a[0])}rad)`; }); };
+    // Top-left, top-right, bottom-right, bottom-left, whichever way the photo has been turned
+    const orderPts = P => { const cx = P.reduce((s,p) => s + p[0], 0)/4, cy = P.reduce((s,p) => s + p[1], 0)/4;
+      const o = P.slice().sort((a,b) => Math.atan2(a[1]-cy, a[0]-cx) - Math.atan2(b[1]-cy, b[0]-cx)); let k = 0;
+      o.forEach((p,i) => { if(p[0] + p[1] < o[k][0] + o[k][1]) k = i; }); return o.slice(k).concat(o.slice(0, k)); };
+    // Turning the photo turns the corners with it (about the centre, like the photo itself).
+    const turnQuad = (o, a) => { if(!quad) return; const c = Math.cos(a*Math.PI/180), sn = Math.sin(a*Math.PI/180);
+      quad = orderPts(quad.map(p => { const x = p[0] - o.c.width/2, y = p[1] - o.c.height/2; return [x*c - y*sn + R.c.width/2, x*sn + y*c + R.c.height/2]; })); };
+    const convex = P => { let sg = 0; for(let i=0;i<4;i++){ const a = P[i], b = P[(i+1)%4], c = P[(i+2)%4], z = (b[0]-a[0])*(c[1]-b[1]) - (b[1]-a[1])*(c[0]-b[0]);
+      if(Math.abs(z) < 1) return false; if(sg && Math.sign(z) !== sg) return false; sg = Math.sign(z); } return true; };
     // The crop you chose is remembered in photo pixels around the centre ("want"), so turning or straightening the photo
     // keeps it: it turns with the photo and only shrinks (same shape) if the blank corners from straightening would show.
     const toWant = c => { const W = R.c.width, H = R.c.height; return {cx:(c.x + c.w/2 - .5)*W, cy:(c.y + c.h/2 - .5)*H, w:c.w*W, h:c.h*H}; };
@@ -2727,31 +2881,73 @@ function photoEditor(blob){
       draw(); paint(); };
     rebuild();
     const ro = new ResizeObserver(() => draw()); ro.observe(stage);
-    const degSl = wireSlider(pe.querySelector('[data-sl="deg"]'), () => deg, v => { deg = v; rebuild(true); });
+    const degSl = wireSlider(pe.querySelector('[data-sl="deg"]'), () => deg, v => { const o = R, d0 = deg; deg = v; rebuild(true); turnQuad(o, v - d0); draw(); });
     const setDeg = v => { deg = v; degSl(); };
     pe.querySelectorAll("[data-tab]").forEach(b => b.onclick = () => { tab = b.dataset.tab;
       pe.querySelectorAll("[data-tab]").forEach(x => x.classList.toggle("on", x === b));
       pe.querySelectorAll("[data-pane]").forEach(p => p.hidden = p.dataset.pane !== tab);
-      box.classList.toggle("still", tab !== "crop"); });
-    $("peL").onclick = () => { quarter--; if(want) want = {cx:want.cy, cy:-want.cx, w:want.h, h:want.w}; rebuild(true); };
-    $("peR").onclick = () => { quarter++; if(want) want = {cx:-want.cy, cy:want.cx, w:want.h, h:want.w}; rebuild(true); };
-    $("peFull").onclick = () => { quarter = 0; setDeg(0); rebuild(); };
+      box.classList.toggle("still", tab !== "crop"); qh.classList.toggle("still", tab !== "crop"); });
+    $("peL").onclick = () => { const o = R; quarter--; if(want) want = {cx:want.cy, cy:-want.cx, w:want.h, h:want.w}; rebuild(true); turnQuad(o, -90); draw(); };
+    $("peR").onclick = () => { const o = R; quarter++; if(want) want = {cx:-want.cy, cy:want.cx, w:want.h, h:want.w}; rebuild(true); turnQuad(o, 90); draw(); };
+    $("peFull").onclick = () => { quarter = 0; quad = null; setDeg(0); rebuild(); };
+    $("peMode").onclick = () => { const W = R.c.width, H = R.c.height;
+      if(quad){ const xs = quad.map(p => p[0]/W), ys = quad.map(p => p[1]/H), inn = R.inner;
+        const l = Math.max(inn.x, Math.min(...xs)), t = Math.max(inn.y, Math.min(...ys)), r = Math.min(inn.x + inn.w, Math.max(...xs)), b = Math.min(inn.y + inn.h, Math.max(...ys));
+        quad = null; crop = {x:l, y:t, w:r-l, h:b-t}; want = toWant(crop); }
+      else quad = [[crop.x*W, crop.y*H], [(crop.x+crop.w)*W, crop.y*H], [(crop.x+crop.w)*W, (crop.y+crop.h)*H], [crop.x*W, (crop.y+crop.h)*H]];
+      draw(); };
     const clean = () => { const inn = R.inner, ic = document.createElement("canvas"), W = R.c.width, H = R.c.height;
       ic.width = Math.round(inn.w*W); ic.height = Math.round(inn.h*H); ic.getContext("2d").drawImage(R.c, inn.x*W, inn.y*H, ic.width, ic.height, 0, 0, ic.width, ic.height); return ic; };
-    $("peAuto").onclick = () => {
+    // Auto crop: first look for the piece's four edges (jackets, sleeves, books, cards, cels, frames), even at an angle,
+    // and set the corners on them. With no straight edges to go on (discs, pennies, figures), trim plain background instead.
+    // It runs once by itself when the editor opens, so most photos only need a look and Done.
+    const autoCrop = manual => {
+      const inn = R.inner, W = R.c.width, H = R.c.height, ic = clean();
+      if(!manual && Math.abs(ic.width/ic.height - 1) < .025) return;   // square photos are almost always covers that are already cropped
+      let q = findQuad(ic);
+      // A photo that's already cropped (a cover from a database, or one saved here before) has no room around the piece, only boxes
+      // printed on its art, perfectly square to the photo. A real photo of a piece is never quite that square, so don't suggest those by itself.
+      if(q && !manual){ const P = q.pts.map(p => [p[0]*ic.width, p[1]*ic.height]);
+        const dev = [0,1,2,3].map(i => { const a = P[i], b = P[(i+1)%4], t = Math.abs(Math.atan2(b[1]-a[1], b[0]-a[0])*180/Math.PI) % 90; return Math.min(t, 90 - t); });
+        if(Math.max(...dev) < .35) q = null; }
+      if(q){ quad = orderPts(q.pts.map(([x,y]) => [(inn.x + x*inn.w)*W, (inn.y + y*inn.h)*H])); draw();
+        return toast(q.conf < .5 ? "Found what look like the edges, but check the corners. Drag any that are off." : "Found the edges. Drag a corner if one is off, then Done flattens it out square-on.", 3600); }
+      if(!manual && quad) return;
       // Look only inside the clean area (no blank corners from straightening), then map back.
-      let b = autoCropBox(clean());
-      if(b.fail) return toast(b.fail === "square" ? "This photo already looks cropped, so I left it alone. Drag the corners to trim it yourself."
-        : b.fail === "busy" ? "The edges of this photo aren't plain background, so I left it alone. Drag the corners to trim it yourself."
-        : b.fail === "shape" ? "Couldn't find a clean edge around the piece, so I left the photo whole. Drag the corners to trim it yourself."
-        : "Couldn't find plain background to trim, so I left the photo whole. Drag the corners to trim it yourself.", 4200);
+      let b = autoCropBox(ic);
+      if(b.fail){ if(!manual) return;
+        return toast(b.fail === "square" ? "This photo already looks cropped, so I left it alone. Drag the corners to trim it yourself."
+        : b.fail === "busy" ? "Couldn't find the edges of the piece, and the background isn't plain, so I left it alone. Tap ◇ Corners to set them yourself."
+        : b.fail === "shape" ? "Couldn't find a clean edge around the piece, so I left the photo whole. Tap ◇ Corners to set them yourself."
+        : "Couldn't find the edges of the piece, so I left the photo whole. Tap ◇ Corners to set them yourself.", 4200); }
+      quad = null;
       // Tilted piece: straighten it first, then find the edges again on the straightened photo (and keep the first box if that fails).
       const deg0 = deg, inn0 = R.inner;
       if(b.angle && Math.abs(deg + b.angle) <= 15){ setDeg(Math.round((deg + b.angle) * 2) / 2); rebuild(false);
         const b2 = autoCropBox(clean()); if(b2.fail){ setDeg(deg0); rebuild(false); } else b = b2; }
-      const inn = deg === deg0 ? inn0 : R.inner;
-      crop = {x:inn.x + b.x*inn.w, y:inn.y + b.y*inn.h, w:b.w*inn.w, h:b.h*inn.h}; want = toWant(crop); draw();
+      const inn2 = deg === deg0 ? inn0 : R.inner;
+      crop = {x:inn2.x + b.x*inn2.w, y:inn2.y + b.y*inn2.h, w:b.w*inn2.w, h:b.h*inn2.h}; want = toWant(crop); draw();
       toast("Trimmed the background. Drag the corners if it needs a nudge, or tap Whole photo to undo.", 3200); };
+    $("peAuto").onclick = () => autoCrop(true);
+    setTimeout(() => { try{ autoCrop(false); }catch(e){} }, 60);
+    // Dragging a corner (or a whole side) in corners mode, with a magnifier so the corner can be put exactly on the piece's.
+    let qd = null;
+    const showLoupe = (x, y) => { const W = R.c.width, sc = wrap.clientWidth / W, S = loupe.width, rr = 22 / sc;   // 132px magnifier, 3× what's on screen
+      const st = stage.getBoundingClientRect(), wr = wrap.getBoundingClientRect(), px = wr.left - st.left + x*sc;
+      loupe.hidden = false; loupe.style.left = px < st.width/2 ? "auto" : "10px"; loupe.style.right = px < st.width/2 ? "10px" : "auto";
+      const c = loupe.getContext("2d"); c.fillStyle = "#111"; c.fillRect(0, 0, S, S); c.imageSmoothingQuality = "high";
+      c.drawImage(cv, x - rr, y - rr, rr*2, rr*2, 0, 0, S, S);
+      const k = S / (rr*2), L = p => [(p[0] - x + rr)*k, (p[1] - y + rr)*k];
+      c.strokeStyle = "rgba(255,255,255,.9)"; c.lineWidth = 2; c.beginPath(); quad.forEach((p,i) => { const q = L(p); i ? c.lineTo(q[0], q[1]) : c.moveTo(q[0], q[1]); }); c.closePath(); c.stroke();
+      c.strokeStyle = "#ff3b30"; c.lineWidth = 2; c.beginPath(); c.moveTo(S/2 - 14, S/2); c.lineTo(S/2 + 14, S/2); c.moveTo(S/2, S/2 - 14); c.lineTo(S/2, S/2 + 14); c.stroke(); };
+    qh.addEventListener("pointerdown", e => { const el = e.target.closest("[data-q],[data-e]"); if(!el || tab !== "crop") return; e.preventDefault(); qh.setPointerCapture(e.pointerId);
+      qd = {q:el.dataset.q != null ? +el.dataset.q : null, e:el.dataset.e != null ? +el.dataset.e : null, sx:e.clientX, sy:e.clientY, k:R.c.width / wrap.clientWidth, P:quad.map(p => p.slice())}; });
+    qh.addEventListener("pointermove", e => { if(!qd) return; const W = R.c.width, H = R.c.height, dx = (e.clientX - qd.sx)*qd.k, dy = (e.clientY - qd.sy)*qd.k;
+      const P = qd.P.map(p => p.slice()), mv = i => { P[i] = [Math.min(W, Math.max(0, qd.P[i][0] + dx)), Math.min(H, Math.max(0, qd.P[i][1] + dy))]; };
+      if(qd.q != null) mv(qd.q); else { mv(qd.e); mv((qd.e+1)%4); }
+      if(!convex(P)) return; quad = P; draw();
+      const f = qd.q != null ? P[qd.q] : [(P[qd.e][0] + P[(qd.e+1)%4][0])/2, (P[qd.e][1] + P[(qd.e+1)%4][1])/2]; showLoupe(f[0], f[1]); });
+    const endQ = () => { qd = null; loupe.hidden = true; }; qh.addEventListener("pointerup", endQ); qh.addEventListener("pointercancel", endQ);
     // Light & color
     const adjShows = ADJ_KEYS.map(([k]) => wireSlider(pe.querySelector(`[data-sl="${k}"]`), () => adj[k] || 0, v => { adj[k] = v; repaint(); }));
     const syncSliders = () => adjShows.forEach(f => f());
@@ -2785,9 +2981,18 @@ function photoEditor(blob){
       await new Promise(r => setTimeout(r, 30));   // let the "Saving" note show before the heavy work
       try{
         const src = Math.max(full.width, full.height) > 3000 ? scaledCanvas(full, 3000) : full;
-        const F = rotated(src, quarter, deg).c, out = document.createElement("canvas");
-        const sx = Math.round(crop.x*F.width), sy = Math.round(crop.y*F.height), w = Math.round(crop.w*F.width), h = Math.round(crop.h*F.height);
-        out.width = w; out.height = h; const ox = out.getContext("2d"); ox.drawImage(F, sx, sy, w, h, 0, 0, w, h);
+        const F = rotated(src, quarter, deg).c; let out;
+        if(quad){
+          // Flatten the piece out square-on. Its true shape comes from the corners and the camera's angle; size keeps its longest side's detail.
+          const k = F.width / R.c.width, P = quad.map(p => [p[0]*k, p[1]*k]), ratio = quadAspect(P, F.width, F.height);
+          const sd = (a, b) => Math.hypot(P[b][0]-P[a][0], P[b][1]-P[a][1]), wd = (sd(0,1) + sd(3,2))/2, ht = (sd(0,3) + sd(1,2))/2;
+          let ow = Math.max(wd, ht*ratio), oh = ow / ratio; const cap = 3000 / Math.max(ow, oh); if(cap < 1){ ow *= cap; oh *= cap; }
+          out = warpQuad(F, P, Math.max(1, Math.round(ow)), Math.max(1, Math.round(oh)));
+        } else {
+          out = document.createElement("canvas");
+          const sx = Math.round(crop.x*F.width), sy = Math.round(crop.y*F.height), w = Math.round(crop.w*F.width), h = Math.round(crop.h*F.height);
+          out.width = w; out.height = h; out.getContext("2d").drawImage(F, sx, sy, w, h, 0, 0, w, h); }
+        const ox = out.getContext("2d"), w = out.width, h = out.height;
         if(adjIsSet(adj)) ox.putImageData(adjustPixels(ox.getImageData(0, 0, w, h), adj), 0, 0);
         const b = await new Promise(r => out.toBlob(r, "image/jpeg", .92));
         done(); close(b);
