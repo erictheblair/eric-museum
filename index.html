@@ -711,6 +711,8 @@ body.wallmode #fsc{display:none}
 .thumbs button.fr{position:relative}.thumbs button.fr::after{content:"🎬";position:absolute;right:2px;bottom:2px;font-size:.7rem;line-height:1;background:rgba(0,0,0,.55);border-radius:4px;padding:2px}
 .clip{margin-top:8px}.clip .cl{font-size:.85rem;color:var(--muted);margin-bottom:4px}.clip video{width:100%;max-height:60vh;border-radius:10px;background:#000;display:block}
 /* Back to the gallery from a piece */
+.pinav{float:right;display:inline-flex;align-items:center;gap:8px;margin:0 0 12px;color:var(--muted);font-size:.9rem;font-variant-numeric:tabular-nums}
+.pinav .iconbtn{min-width:44px;min-height:44px;padding:0;justify-content:center;font-size:1.4rem;line-height:1}
 .backbtn{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 18px 0 12px;margin:0 0 12px;border-radius:999px;background:var(--surface);border:1px solid var(--line);color:var(--ink,inherit);text-decoration:none;font-weight:600;font-size:1rem;box-shadow:0 2px 8px rgba(0,0,0,.08)}
 .backbtn:active{transform:scale(.97)}
 #app.swiping{transition:none}
@@ -903,7 +905,7 @@ a.st-bar:hover{background:color-mix(in srgb,var(--ink) 6%,transparent)}
 
 <script>
 "use strict";
-const APP_VERSION = "2026.12.21.1";
+const APP_VERSION = "2026.12.21.3";
 /* ============================================================
    Collection presets and data model
    ============================================================ */
@@ -1619,7 +1621,7 @@ function plate(it){
   const shown = iss && !/#/.test(it.title||"") ? it.title + " #" + iss : it.title;
   const sub = [byWho(it), it.year].filter(Boolean).join(" · ");
   const meta = c.fields.filter(f => !(priv && f.priv) && (it.fields||{})[f.k]).slice(0,2).map(f => it.fields[f.k]).concat(it.qty > 1 ? ["×" + it.qty] : [], it.condition ? [it.condition] : [], !priv && it.value ? [money(it.value)] : []);
-  return `<a class="card" href="#/i/${it.id}"><button type="button" class="qe" data-qe="${it.id}" title="Quick edit" aria-label="Quick edit ${esc(it.title||"")}">✎</button>${it.letGo ? `<span class="lgb" title="You're considering letting this go">🤔 Letting go?</span>` : ""}<div class="frame${it.bootleg ? " boot" : ""}"${it.signed ? ' style="position:relative"' : ""}><div class="matte">${inner}</div>${it.signed ? `<span class="sgb" title="${esc(it.signedBy ? "Signed by " + it.signedBy : "Autographed")}">✍ Signed</span>` : ""}</div>
+  return `<a class="card" href="#/i/${it.id}"><button type="button" class="qe" data-qe="${it.id}" title="Quick edit" aria-label="Quick edit ${esc(it.title||"")}">✎</button>${it.letGo ? `<span class="lgb" title="You're considering letting this go">🤔 Letting go?</span>` : ""}<div class="frame${it.bootleg ? " boot" : ""}"${it.signed ? ' style="position:relative"' : ""}><div class="matte">${inner}</div>${it.signed ? `<span class="sgb" title="${esc(it.signedBy ? "Signed by " + signedByText(it) : "Autographed")}">✍ Signed</span>` : ""}</div>
     <div class="plaque"><div class="t">${it.favorite?'<span class="star">★</span> ':""}${esc(shown)}</div><div class="s">${esc(sub)||"&nbsp;"}</div></div><div class="meta">${esc(meta.join(" · "))}</div></a>`;
 }
 
@@ -1650,7 +1652,7 @@ function searchHay(it, where){
       : where === "tags" ? (it.tags||[]) : where === "notes" ? [it.notes, ...(it.extra||[]).map(x => x.v)] : where.startsWith("f:") ? [(it.fields||{})[where.slice(2)]] : [];
     return normWords(one.join(" "));
   }
-  return normWords([it.title, ...makersOf(it), it.signedBy, it.signed ? "signed autographed" : "", it.year, it.barcode, it.location, it.notes, it.condition, it.source, c.name, ...(it.credits||[]).map(x => x.n), ...(it.tags||[]), ...(it.extra||[]).map(x=>x.v), ...(it.tracks||[]).map(t=>t.t||""), ...(it.copies||[]).flatMap(x=>[x.condition, x.location, x.note]),
+  return normWords([it.title, ...makersOf(it), ...signersOf(it), it.signed ? "signed autographed" : "", it.year, it.barcode, it.location, it.notes, it.condition, it.source, c.name, ...(it.credits||[]).map(x => x.n), ...(it.tags||[]), ...(it.extra||[]).map(x=>x.v), ...(it.tracks||[]).map(t=>t.t||""), ...(it.copies||[]).flatMap(x=>[x.condition, x.location, x.note]),
     ...Object.entries(it.fields||{}).filter(([k])=>!priv || !(c.fields.find(f=>f.k===k)||{}).priv).map(([,v])=>v)].join(" "));
 }
 function matches(it, q, fuzzy, where){
@@ -1905,6 +1907,7 @@ function viewHall(id, params){
 
 /* ---------- Gallery mode: the pieces hung on a dark, spotlit wall ---------- */
 const hallOrder = {};
+let itemNav = null;   // the list a piece page steps through with swipes / ‹ ›, and where "back" goes
 const tourSecs = () => { const v = +LS.get("cm.tourSecs", 8); return [3,5,8,12,20,30,60].includes(v) ? v : 8; };
 const ROOMS = [["museum","🏛 Museum"],["modern","⬜ Modern gallery"],["library","📚 Library"],["castle","🏰 Castle"],["haunted","👻 Haunted mansion"],["cabin","🪵 Cabin"],["greenhouse","🌿 Greenhouse"],["aquarium","🐠 Aquarium"],["diner","🍒 50s diner"],["ship","🚀 Starship"],["xmas","🎄 Christmas"],["neon","🌃 Neon arcade"]];
 function viewWall(id, params){
@@ -2164,14 +2167,22 @@ function viewItem(id, host){
   const yearLate = c.yearAfter && c.fields.some(f => f.k === c.yearAfter);
   add((c.maker || "Maker") + (makersOf(it).length > 1 && /[a-z]$/i.test(c.maker || "Maker") ? "s" : ""), byWho(it)); if(!yearLate) add("Year", it.year);
   c.fields.forEach(f => { add(f.l, (it.fields||{})[f.k], f.priv); if(yearLate && f.k === c.yearAfter) add("Year", it.year); });
-  add("Autographed", it.signed ? (it.signedBy ? "Signed by " + it.signedBy : "Yes") : "");
+  add("Autographed", it.signed ? (it.signedBy ? "Signed by " + signedByText(it) : "Yes") : "");
   add("Release", it.bootleg ? "Bootleg (unofficial)" : ""); if(!hides(c, "condition")) add("Condition", it.condition); if(!hides(c, "qty")) add("Quantity", it.qty > 1 ? it.qty : ""); add("Barcode", it.barcode); add("Location", it.location);
   add("Acquired", [it.acquiredDate, it.source].filter(Boolean).join(" · "));
   if(it.price) facts.push(["Price paid", priv ? hidden : esc(money(it.price))]);
   if(it.value) facts.push(["Estimated value", priv ? hidden : esc(money(it.value))]);
   (it.extra||[]).forEach(x => add(x.l, x.v));
-  const backTo = (navPrev || "").startsWith("#/c/" + c.id) || (it.signed && autoColl() && (navPrev || "").startsWith("#/c/" + autoColl().id)) ? navPrev : "#/c/" + c.id;
-  app.innerHTML = `<a class="backbtn" data-back href="${esc(backTo)}"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>${c.icon} ${esc(c.name)}</a>
+  let backTo = (navPrev || "").startsWith("#/c/" + c.id) || (it.signed && autoColl() && (navPrev || "").startsWith("#/c/" + autoColl().id)) ? navPrev : "#/c/" + c.id;
+  // Next / previous piece, in the same order (sort, filters, search) as the list you came from. Swiping keeps that list as "back".
+  let pn = null;
+  if(!host){ if(itemNav && itemNav.from && navPrev === itemNav.from) backTo = itemNav.back;
+    const hid = (backTo.match(/^#\/c\/([^?\/]+)/) || [])[1] || c.id, hc = coll(hid) || c;
+    let order = hallOrder[hid]; if(!order || !order.includes(it.id)) order = sortItems(inHall(hid), hc.sort || LS.get("cm.sort." + hid, "title")).map(i => i.id);
+    const pos = order.indexOf(it.id);
+    itemNav = {back:backTo, from:itemNav && itemNav.from && navPrev === itemNav.from ? itemNav.from : "", order};
+    if(pos >= 0 && order.length > 1) pn = {pos, n:order.length, prev:order[(pos - 1 + order.length) % order.length], next:order[(pos + 1) % order.length]}; }
+  app.innerHTML = `<a class="backbtn" data-back href="${esc(backTo)}"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>${c.icon} ${esc(c.name)}</a>${pn ? `<span class="pinav noprint"><button type="button" class="iconbtn" data-pn="-1" aria-label="Previous piece">‹</button><span>${pn.pos + 1} / ${pn.n}</span><button type="button" class="iconbtn" data-pn="1" aria-label="Next piece">›</button></span>` : ""}
   <article class="item">
     <div class="viewer">${photos.length ? `<div class="frame${it.bootleg ? " boot" : ""}"><div class="matte" id="hero"><img id="heroImg" alt="${esc(it.title)}" data-path="${esc(photos[0].path)}"></div>${photos.length > 1 ? `<button type="button" class="pnav prev" aria-label="Previous photo"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><button type="button" class="pnav next" aria-label="Next photo"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button><span class="pcount" id="pcount">1 / ${photos.length}</span>` : ""}</div>
       <div class="pcap" id="pcap"${photos[0] && photos[0].role === "frame" ? "" : " hidden"}>🎬 Screen grab from the production</div>
@@ -2235,6 +2246,17 @@ function viewItem(id, host){
       if(e.key === "ArrowRight") showPhoto(cur + 1, 1); else if(e.key === "ArrowLeft") showPhoto(cur - 1, -1);
     });
   }
+  // Swipe left / right anywhere on the page (except on photos you can swipe through) for the next / previous piece.
+  if(pn){
+    const goPiece = d => { itemNav.from = location.hash; itemNav.dir = d; location.replace("#/i/" + (d > 0 ? pn.next : pn.prev)); };
+    app.querySelectorAll("[data-pn]").forEach(b => b.onclick = () => goPiece(+b.dataset.pn));
+    const art = app.querySelector("article.item"); let ps = null;
+    art.addEventListener("touchstart", e => { const t = e.touches[0];
+      ps = e.touches.length === 1 && t.clientX >= 28 && !(photos.length > 1 && e.target.closest("#hero")) && !e.target.closest(".thumbs,input,textarea,select,video,button.doc,#lgNote") ? {x:t.clientX, y:t.clientY} : null; }, {passive:true});
+    art.addEventListener("touchend", e => { if(!ps) return; const t = e.changedTouches[0], dx = t.clientX - ps.x, dy = t.clientY - ps.y; ps = null;
+      if(Math.abs(dx) > 70 && Math.abs(dx) > Math.abs(dy) * 2) goPiece(dx < 0 ? 1 : -1); }, {passive:true});
+    if(itemNav.dir){ const d = itemNav.dir; itemNav.dir = 0; app.animate && app.animate([{transform:`translateX(${d * 48}px)`, opacity:.25}, {transform:"none", opacity:1}], {duration:200, easing:"ease-out"}); }
+  }
   app.querySelectorAll(".doc").forEach(b => b.onclick = () => openDoc(b.dataset.path, b.dataset.name));
   app.querySelectorAll("video[data-vpath]").forEach(v => mediaUrl(v.dataset.vpath).then(u => { if(v.isConnected) v.src = u; }).catch(() => { v.replaceWith(Object.assign(document.createElement("p"), {textContent:"Couldn't load this clip right now.", style:"color:var(--muted)"})); }));
   document.getElementById("delBtn").onclick = async () => {
@@ -2287,9 +2309,12 @@ function viewItem(id, host){
 /* Autographed pieces in any collection (it.signed, it.signedBy) also hang in the Autographs collection, without a second copy */
 const isAutoColl = c => !!c && (c.id === "autographs" || /autograph/i.test(c.name || ""));
 const autoColl = () => cat.collections.find(c => c.id === "autographs") || cat.collections.find(isAutoColl) || null;
+// Who signed it: one or more names, kept as "A, B" in it.signedBy (older pieces with one name still read the same).
+const signersOf = i => i && i.signed ? splitMulti(i.signedBy) : [];
+const signedByText = i => andList(signersOf(i));
 function setSigned(it, on, by){
   if(!on){ delete it.signed; delete it.signedBy; return; }
-  it.signed = true; const b = by == null ? (it.signedBy || "") : String(by).trim();
+  it.signed = true; const b = by == null ? (it.signedBy || "") : splitMulti(by).join(", ");
   if(b) it.signedBy = b; else delete it.signedBy;
 }
 // Everything shown in a collection: its own pieces, plus signed pieces from elsewhere when it's the Autographs collection.
@@ -3952,7 +3977,7 @@ function viewEdit(id, params, ov){
         <div class="f full"><label for="tags">Tags (comma separated)</label><input id="tags" name="tags" value="${esc((it.tags||[]).join(", "))}" placeholder="e.g. Disney, signed, wishlist upgrade"></div>
         <label class="check full"><input type="checkbox" name="favorite" ${it.favorite?"checked":""}> ★ Highlight this piece on the front page</label>
         ${isAutoColl(c) ? "" : `<label class="check full"><input type="checkbox" name="signed" id="signedCb" ${it.signed?"checked":""}> ✍ Autographed / signed${autoColl() ? ` <span style="color:var(--muted)">· also shows in ${esc(autoColl().icon + " " + autoColl().name)}</span>` : ""}</label>
-        <div class="f full" id="signedByBox"${it.signed ? "" : " hidden"}><label for="signedBy">Signed by (optional)</label><input id="signedBy" name="signedBy" autocapitalize="words" value="${esc(it.signedBy||"")}" placeholder="${c.id === "prints" ? "e.g. the artist" : "e.g. the whole band, Stan Lee"}"></div>`}
+        <div class="f full" id="signedByBox"${it.signed ? "" : " hidden"}><label for="signedBy">Signed by <span style="font-weight:400;color:var(--muted)">(optional · add each signer)</span></label>${multiInput("signedBy", "signedBy", it.signedBy || "", [])}</div>`}
         <label class="check full"><input type="checkbox" name="letGo" id="letGoCb" ${it.letGo?"checked":""}> 🤔 Considering letting go (selling, giving away…)</label>
         <div class="f full" id="letGoNoteBox"${it.letGo ? "" : " hidden"}><label for="letGoNote">Why, or what you'd do with it (optional)</label><input id="letGoNote" name="letGoNote" value="${esc((it.letGo||{}).note||"")}" placeholder="e.g. sell on Discogs, give to Sam, have a better copy"></div>
       </div></fieldset>
@@ -4533,7 +4558,7 @@ function csvBlob(items, g){
   const rows = (items || sortItems(cat.items,"title")).map(i => { const c = coll(i.collectionId);
     return [c.name, i.title, byWho(i), i.year, i.barcode, i.condition, i.location, i.acquiredDate, i.source, ...(hide ? [] : [i.price, i.value]), (i.tags||[]).join("; "), i.notes, (i.extra||[]).map(x=>x.l + ": " + x.v).join("; "), (i.tracks||[]).filter(t => !t.h).map(t => [t.p, t.t].filter(Boolean).join(" ")).join("; "),
       ...fieldCols.map(fc => { const f = c.fields.find(x=>x.l===fc.l); return f ? (i.fields||{})[f.k] : ""; }),
-      (i.media||[]).filter(m=>m.kind==="photo").length, (i.media||[]).filter(m=>m.kind!=="photo").map(m=>m.label||m.name).join("; "), i.letGo ? "Yes" + (i.letGo.note ? ": " + i.letGo.note : "") : "", i.signed ? (i.signedBy ? "Signed by " + i.signedBy : "Yes") : ""]; });
+      (i.media||[]).filter(m=>m.kind==="photo").length, (i.media||[]).filter(m=>m.kind!=="photo").map(m=>m.label||m.name).join("; "), i.letGo ? "Yes" + (i.letGo.note ? ": " + i.letGo.note : "") : "", i.signed ? (i.signedBy ? "Signed by " + signedByText(i) : "Yes") : ""]; });
   return new Blob(["\ufeff" + [head, ...rows].map(r => r.map(q).join(",")).join("\r\n")], {type:"text/csv"});
 }
 const fileSafe = t => String(t||"collection").replace(/[^\w\- ]+/g, "").trim().replace(/\s+/g, "-").toLowerCase() || "collection";
