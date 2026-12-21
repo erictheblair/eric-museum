@@ -2290,8 +2290,6 @@ const autoColl = () => cat.collections.find(c => c.id === "autographs") || cat.c
 // Who signed it: one or more names, kept as "A, B" in it.signedBy (older pieces with one name still read the same).
 const signersOf = i => i && i.signed ? splitMulti(i.signedBy) : [];
 const signedByText = i => andList(signersOf(i));
-const signerChoices = () => { const seen = new Map(); cat.items.flatMap(signersOf).forEach(v => { const k = v.toLowerCase(); if(!seen.has(k)) seen.set(k, v); });
-  return [...seen.values()].sort((a, b) => a.localeCompare(b, undefined, {sensitivity:"base"})); };
 function setSigned(it, on, by){
   if(!on){ delete it.signed; delete it.signedBy; return; }
   it.signed = true; const b = by == null ? (it.signedBy || "") : splitMulti(by).join(", ");
@@ -3957,7 +3955,7 @@ function viewEdit(id, params, ov){
         <div class="f full"><label for="tags">Tags (comma separated)</label><input id="tags" name="tags" value="${esc((it.tags||[]).join(", "))}" placeholder="e.g. Disney, signed, wishlist upgrade"></div>
         <label class="check full"><input type="checkbox" name="favorite" ${it.favorite?"checked":""}> ★ Highlight this piece on the front page</label>
         ${isAutoColl(c) ? "" : `<label class="check full"><input type="checkbox" name="signed" id="signedCb" ${it.signed?"checked":""}> ✍ Autographed / signed${autoColl() ? ` <span style="color:var(--muted)">· also shows in ${esc(autoColl().icon + " " + autoColl().name)}</span>` : ""}</label>
-        <div class="f full" id="signedByBox"${it.signed ? "" : " hidden"}><label for="signedBy">Signed by <span style="font-weight:400;color:var(--muted)">(optional · add each signer)</span></label>${multiInput("signedBy", "signedBy", it.signedBy || "", signerChoices())}</div>`}
+        <div class="f full" id="signedByBox"${it.signed ? "" : " hidden"}><label for="signedBy">Signed by <span style="font-weight:400;color:var(--muted)">(optional · add each signer)</span></label>${multiInput("signedBy", "signedBy", it.signedBy || "", [])}</div>`}
         <label class="check full"><input type="checkbox" name="letGo" id="letGoCb" ${it.letGo?"checked":""}> 🤔 Considering letting go (selling, giving away…)</label>
         <div class="f full" id="letGoNoteBox"${it.letGo ? "" : " hidden"}><label for="letGoNote">Why, or what you'd do with it (optional)</label><input id="letGoNote" name="letGoNote" value="${esc((it.letGo||{}).note||"")}" placeholder="e.g. sell on Discogs, give to Sam, have a better copy"></div>
       </div></fieldset>
