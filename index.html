@@ -358,9 +358,17 @@ ol.tracks li.tgap{display:block;padding:0;height:10px;border-bottom:0}
 .pe-tabs button.on{background:#f3ede2;color:#111;font-weight:600}
 .pe-pane{display:flex;flex-direction:column;gap:10px}
 .pe-pane[hidden]{display:none}
-.pe-sls{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:6px 18px}
-.pe-sl{display:grid;grid-template-columns:6.5em 1fr 2.6em;align-items:center;gap:8px}
-.pe-sl span{text-align:right;color:#c9c3b8;font-variant-numeric:tabular-nums}
+.pe-sls{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:0 22px;max-height:40vh;overflow-y:auto;overscroll-behavior:contain}
+.pe-sl{display:grid;grid-template-columns:5.4em 38px 1fr 38px 3.3em;align-items:center;gap:4px;min-height:48px;-webkit-user-select:none;user-select:none}
+.pe-sl .v{text-align:right;color:#c9c3b8;font-variant-numeric:tabular-nums}
+.pe-nb{width:38px;height:38px;border-radius:999px;border:1px solid #444;background:#262626;color:#fff;font:inherit;font-size:1.25rem;line-height:1;padding:0;cursor:pointer;touch-action:manipulation}
+.pe-nb:active{background:#3a3a3a}
+.pe-trk{position:relative;height:48px;margin:0 14px;touch-action:none;cursor:ew-resize;outline:none}
+.pe-trk::before{content:"";position:absolute;left:0;right:0;top:50%;height:4px;margin-top:-2px;background:#3a3a3a;border-radius:2px}
+.pe-fill{position:absolute;top:50%;height:4px;margin-top:-2px;background:#f3ede2;border-radius:2px}
+.pe-mid{position:absolute;left:50%;top:50%;width:2px;height:14px;margin:-7px 0 0 -1px;background:#777}
+.pe-th{position:absolute;top:50%;width:28px;height:28px;margin:-14px 0 0 -14px;border-radius:50%;background:#fff;box-shadow:0 1px 5px rgba(0,0,0,.6);transition:transform .1s}
+.pe-sl.on .pe-th,.pe-trk:focus-visible .pe-th{transform:scale(1.2)}
 .pe-crop.still{pointer-events:none}
 .pe-crop.still i,.pe-crop.still i.ed{display:none}
 .ccgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:10px}
@@ -905,7 +913,7 @@ a.st-bar:hover{background:color-mix(in srgb,var(--ink) 6%,transparent)}
 
 <script>
 "use strict";
-const APP_VERSION = "2026.12.21.3";
+const APP_VERSION = "2026.12.21.6";
 /* ============================================================
    Collection presets and data model
    ============================================================ */
@@ -2371,11 +2379,21 @@ function lightbox(src, nav){
   lb.onclick = e => { if(e.target === lb) close(); };
   if(multi){
     lb.querySelectorAll(".lbnav").forEach(b => b.onclick = e => { e.stopPropagation(); go(b.classList.contains("next") ? 1 : -1); });
-    let sx = null, sy = 0;
-    lb.addEventListener("touchstart", e => { if(e.touches.length !== 1 || img.classList.contains("zoom")){ sx = null; return; } sx = e.touches[0].clientX; sy = e.touches[0].clientY; }, {passive:true});
-    lb.addEventListener("touchend", e => { if(sx == null) return; const t = e.changedTouches[0], dx = t.clientX - sx, dy = t.clientY - sy; sx = null;
-      if(Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5 && (!window.visualViewport || visualViewport.scale <= 1.01)) go(dx < 0 ? 1 : -1); }, {passive:true});
   }
+  // Swipe left / right for the next / previous photo; swipe up or down to close and go back to the piece.
+  // (Not while zoomed in, so you can still move around a zoomed photo.)
+  let sx = null, sy = 0, vert = false;
+  const unzoomed = () => !img.classList.contains("zoom") && (!window.visualViewport || visualViewport.scale <= 1.01);
+  lb.addEventListener("touchstart", e => { vert = false; if(e.touches.length !== 1 || !unzoomed() || e.target.closest("button")){ sx = null; return; } sx = e.touches[0].clientX; sy = e.touches[0].clientY; }, {passive:true});
+  lb.addEventListener("touchmove", e => { if(sx == null) return; const t = e.touches[0], dx = t.clientX - sx, dy = t.clientY - sy;
+    if(!vert && Math.abs(dy) > 12 && Math.abs(dy) > Math.abs(dx) * 1.5) vert = true;
+    if(vert){ img.style.transition = "none"; img.style.transform = `translateY(${dy}px)`; lb.style.backgroundColor = `rgba(10,8,6,${Math.max(.35, .96 - Math.abs(dy) / 500)})`; } }, {passive:true});
+  lb.addEventListener("touchend", e => { if(sx == null) return; const t = e.changedTouches[0], dx = t.clientX - sx, dy = t.clientY - sy; sx = null;
+    if(vert){ vert = false;
+      if(Math.abs(dy) > 80){ img.style.transition = "transform .16s ease-in, opacity .16s"; img.style.transform = `translateY(${dy > 0 ? innerHeight : -innerHeight}px)`; img.style.opacity = "0"; setTimeout(close, 150); }
+      else { img.style.transition = "transform .2s ease-out"; img.style.transform = ""; lb.style.backgroundColor = ""; }
+      return; }
+    if(multi && Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) go(dx < 0 ? 1 : -1); }, {passive:true});
   function k(e){
     if(!lb.isConnected) return document.removeEventListener("keydown", k);
     if(e.key === "Escape") close();
@@ -2606,11 +2624,14 @@ const adjIsSet = a => a && (a.lo > 0 || a.hi < 1 || ADJ_KEYS.some(([k]) => a[k])
 function adjustPixels(img, a){
   if(!adjIsSet(a)) return img;
   const lo = a.lo || 0, hi = a.hi == null ? 1 : a.hi, bb = (a.b||0)/100, cc = (a.c||0)/100, sh = (a.sh||0)/100, hl = (a.hl||0)/100, ww = (a.w||0)/100, ss = (a.s||0)/100;
-  const gam = Math.pow(2, -bb), con = cc >= 0 ? 1 + cc*1.2 : 1 + cc*.8;
+  const ce = 1 + cc * 1.6;
   const tone = v => { let t = Math.min(1, Math.max(0, (v/255 - lo) / Math.max(.05, hi - lo)));
-    t = Math.pow(t, gam);
+    // Brightness: brighter lifts everything like more light on the piece, steepest in the darks but never so steep that it
+    // blows up noise or banding there, and white stays white; darker eases everything down the same way.
+    if(bb > 0) t = 1 - Math.pow(1 - t, 1 + bb * 1.3); else if(bb < 0) t = Math.pow(t, 1 - bb * .8);
     t += sh * .3 * 6.75 * t * (1-t) * (1-t) + hl * .3 * 6.75 * t * t * (1-t);
-    t = (t - .5) * con + .5;
+    if(cc > 0) t = t < .5 ? .5 * Math.pow(2*t, ce) : 1 - .5 * Math.pow(2*(1-t), ce);   // more contrast: an S-curve, so whites and blacks don't clip
+    else if(cc < 0) t = .5 + (t - .5) * (1 + cc * .6);
     return Math.round(Math.min(1, Math.max(0, t)) * 255); };
   const lr = new Uint8ClampedArray(256), lg = new Uint8ClampedArray(256), lb = new Uint8ClampedArray(256);
   for(let v=0; v<256; v++){ lr[v] = tone(Math.min(255, v*(1 + ww*.14))); lg[v] = tone(Math.min(255, v*(1 + ww*.03))); lb[v] = tone(Math.min(255, v*(1 - ww*.14))); }
@@ -2628,13 +2649,44 @@ function autoLevels(canvas){
   lo = Math.min(lo, .2); hi = Math.max(hi, .8);   // never a harsh stretch
   return {lo, hi};
 }
+/* Finger-friendly slider for the photo editor: drag anywhere along the bar (it moves on from where it is and never jumps,
+   and a full sweep of the bar covers about two-thirds of the range, for fine control); − / + nudge one step (hold to keep going);
+   double-tap the bar to go back to 0. */
+function peSlider(key, label, min, max, step, unit){
+  return `<div class="pe-sl" data-sl="${key}" data-min="${min}" data-max="${max}" data-step="${step}" data-unit="${unit||""}"><span class="nm">${label}</span>`
+    + `<button type="button" class="pe-nb" data-nb="-1" aria-label="Less ${label}">−</button>`
+    + `<div class="pe-trk" role="slider" tabindex="0" aria-label="${label}" aria-valuemin="${min}" aria-valuemax="${max}"><i class="pe-mid"></i><i class="pe-fill"></i><i class="pe-th"></i></div>`
+    + `<button type="button" class="pe-nb" data-nb="1" aria-label="More ${label}">+</button><span class="v"></span></div>`;
+}
+function wireSlider(el, get, set){
+  const min = +el.dataset.min, max = +el.dataset.max, step = +el.dataset.step, unit = el.dataset.unit, trk = el.querySelector(".pe-trk");
+  const dec = (String(step).split(".")[1] || "").length;
+  const show = () => { const v = get(), f = (v - min) / (max - min), z = (0 - min) / (max - min), fill = el.querySelector(".pe-fill");
+    el.querySelector(".pe-th").style.left = f * 100 + "%"; fill.style.left = Math.min(f, z) * 100 + "%"; fill.style.width = Math.abs(f - z) * 100 + "%";
+    el.querySelector(".v").textContent = (v > 0 ? "+" : "") + v.toFixed(dec) + unit; trk.setAttribute("aria-valuenow", v); };
+  const put = v => { v = +(Math.min(max, Math.max(min, Math.round(v / step) * step))).toFixed(dec); if(v !== get()) set(v); show(); };
+  let d = null, lastTap = 0;
+  trk.addEventListener("pointerdown", e => { e.preventDefault(); trk.setPointerCapture(e.pointerId); d = {x:e.clientX, v:get(), w:Math.max(80, trk.clientWidth), moved:false}; el.classList.add("on"); });
+  trk.addEventListener("pointermove", e => { if(!d) return; const dx = e.clientX - d.x; if(Math.abs(dx) > 4) d.moved = true;
+    if(d.moved) put(d.v + dx / (d.w * 1.5) * (max - min)); });
+  const up = () => { if(!d) return;
+    if(!d.moved){ const now = Date.now(); if(now - lastTap < 400){ put(0); lastTap = 0; } else lastTap = now; }
+    d = null; el.classList.remove("on"); };
+  trk.addEventListener("pointerup", up); trk.addEventListener("pointercancel", up);
+  trk.addEventListener("keydown", e => { const k = {ArrowRight:1, ArrowUp:1, ArrowLeft:-1, ArrowDown:-1}[e.key]; if(k){ e.preventDefault(); put(get() + k * step); } });
+  el.querySelectorAll("[data-nb]").forEach(b => { let t = 0, r = 0; const dir = +b.dataset.nb, stop = () => { clearTimeout(t); clearInterval(r); };
+    b.addEventListener("pointerdown", e => { e.preventDefault(); put(get() + dir * step); stop(); t = setTimeout(() => { r = setInterval(() => put(get() + dir * step), 70); }, 420); });
+    ["pointerup", "pointerleave", "pointercancel"].forEach(ev => b.addEventListener(ev, stop));
+    b.addEventListener("contextmenu", e => e.preventDefault()); });
+  show(); return show;
+}
 function photoEditor(blob){
   return new Promise(async resolve => {
     let full; try{ full = await loadBitmap(blob); }catch(e){ alert(e.message); return resolve(null); }
     const prev = scaledCanvas(full, 1100);
     let quarter = 0, deg = 0, R, crop, want = null, base = null, adj = {}, tab = "crop", comparing = false, raf = 0;
     const L = document.getElementById("layer");
-    const sliders = ADJ_KEYS.map(([k, label]) => `<label class="pe-sl">${label}<input type="range" data-adj="${k}" min="-100" max="100" step="1" value="0"><span data-adjv="${k}">0</span></label>`).join("");
+    const sliders = ADJ_KEYS.map(([k, label]) => peSlider(k, label, -100, 100, 1)).join("");
     L.innerHTML = `<div class="pedit" id="pe">
       <div class="pe-top"><button type="button" class="iconbtn" id="peX">Cancel</button><b>Edit photo</b><button type="button" class="iconbtn primary" id="peOk">Done</button></div>
       <div class="pe-stage" id="peStage"><div class="pe-wrap" id="peWrap"><canvas id="peC"></canvas><div class="pe-crop" id="peCrop"><i data-h="nw"></i><i data-h="ne"></i><i data-h="sw"></i><i data-h="se"></i><i class="ed" data-h="n"></i><i class="ed" data-h="s"></i><i class="ed" data-h="w"></i><i class="ed" data-h="e"></i></div></div></div>
@@ -2642,13 +2694,13 @@ function photoEditor(blob){
         <div class="pe-tabs" role="tablist"><button type="button" role="tab" data-tab="crop" class="on">Crop &amp; rotate</button><button type="button" role="tab" data-tab="adj">Light &amp; color</button></div>
         <div class="pe-pane" data-pane="crop">
           <div class="pe-row"><button type="button" class="iconbtn" id="peL" title="Rotate left">⟲ Left</button><button type="button" class="iconbtn" id="peR" title="Rotate right">⟳ Right</button><button type="button" class="iconbtn" id="peAuto">✨ Auto crop</button><button type="button" class="iconbtn" id="peFull">Whole photo</button></div>
-          <label class="pe-row" style="gap:10px">Straighten<input type="range" id="peDeg" min="-15" max="15" step="0.5" value="0" style="flex:1"><span id="peDegV" style="width:3.2em;text-align:right">0°</span></label>
+          <div class="pe-sls" style="max-height:none">${peSlider("deg", "Straighten", -15, 15, .1, "°")}</div>
           <div class="pe-hint">Drag a corner, or the bar on any side, to crop. Drag inside the box to move it. Auto crop only trims plain background around the piece.</div>
         </div>
         <div class="pe-pane" data-pane="adj" hidden>
           <div class="pe-row"><button type="button" class="iconbtn" id="peAutoL">✨ Auto light</button><button type="button" class="iconbtn" id="peCmp">Hold to compare</button><button type="button" class="iconbtn" id="peAdjReset">Reset</button></div>
           <div class="pe-sls">${sliders}</div>
-          <div class="pe-hint">Double-tap a slider to set it back to 0.</div>
+          <div class="pe-hint">Slide anywhere along a bar, or tap − / + for small steps (hold to keep going). Double-tap a bar to set it back to 0.</div>
         </div>
       </div></div>`;
     const $ = id => document.getElementById(id);
@@ -2675,7 +2727,8 @@ function photoEditor(blob){
       draw(); paint(); };
     rebuild();
     const ro = new ResizeObserver(() => draw()); ro.observe(stage);
-    const setDeg = v => { deg = v; $("peDeg").value = v; $("peDegV").textContent = v + "°"; };
+    const degSl = wireSlider(pe.querySelector('[data-sl="deg"]'), () => deg, v => { deg = v; rebuild(true); });
+    const setDeg = v => { deg = v; degSl(); };
     pe.querySelectorAll("[data-tab]").forEach(b => b.onclick = () => { tab = b.dataset.tab;
       pe.querySelectorAll("[data-tab]").forEach(x => x.classList.toggle("on", x === b));
       pe.querySelectorAll("[data-pane]").forEach(p => p.hidden = p.dataset.pane !== tab);
@@ -2683,7 +2736,6 @@ function photoEditor(blob){
     $("peL").onclick = () => { quarter--; if(want) want = {cx:want.cy, cy:-want.cx, w:want.h, h:want.w}; rebuild(true); };
     $("peR").onclick = () => { quarter++; if(want) want = {cx:-want.cy, cy:want.cx, w:want.h, h:want.w}; rebuild(true); };
     $("peFull").onclick = () => { quarter = 0; setDeg(0); rebuild(); };
-    $("peDeg").oninput = e => { setDeg(+e.target.value); rebuild(true); };
     const clean = () => { const inn = R.inner, ic = document.createElement("canvas"), W = R.c.width, H = R.c.height;
       ic.width = Math.round(inn.w*W); ic.height = Math.round(inn.h*H); ic.getContext("2d").drawImage(R.c, inn.x*W, inn.y*H, ic.width, ic.height, 0, 0, ic.width, ic.height); return ic; };
     $("peAuto").onclick = () => {
@@ -2701,9 +2753,8 @@ function photoEditor(blob){
       crop = {x:inn.x + b.x*inn.w, y:inn.y + b.y*inn.h, w:b.w*inn.w, h:b.h*inn.h}; want = toWant(crop); draw();
       toast("Trimmed the background. Drag the corners if it needs a nudge, or tap Whole photo to undo.", 3200); };
     // Light & color
-    const syncSliders = () => ADJ_KEYS.forEach(([k]) => { pe.querySelector(`[data-adj="${k}"]`).value = adj[k] || 0; pe.querySelector(`[data-adjv="${k}"]`).textContent = adj[k] || 0; });
-    pe.querySelectorAll("[data-adj]").forEach(s => { s.oninput = () => { adj[s.dataset.adj] = +s.value; pe.querySelector(`[data-adjv="${s.dataset.adj}"]`).textContent = s.value; repaint(); };
-      s.ondblclick = () => { adj[s.dataset.adj] = 0; syncSliders(); repaint(); }; });
+    const adjShows = ADJ_KEYS.map(([k]) => wireSlider(pe.querySelector(`[data-sl="${k}"]`), () => adj[k] || 0, v => { adj[k] = v; repaint(); }));
+    const syncSliders = () => adjShows.forEach(f => f());
     $("peAutoL").onclick = () => { const on = !(adj.lo > 0 || adj.hi < 1);
       if(on){ const lv = autoLevels(R.c); if(lv.lo <= .01 && lv.hi >= .99) return toast("The light already looks balanced."); Object.assign(adj, lv); } else { delete adj.lo; delete adj.hi; }
       $("peAutoL").classList.toggle("primary", on); repaint(); };
@@ -5718,6 +5769,16 @@ async function boot(){
         const ed = v.match(/\b\d+\s*\/\s*\d+\b/); if(ed && !String(i.fields.edition || "").trim() && pc.fields.some(f => f.k === "edition")) i.fields.edition = ed[0].replace(/\s+/g, "");
         if(!/^(yes|y|x|✓|✔|no|n|none|signed)\.?$/i.test(v)){ i.extra = i.extra || [];
           if(!i.extra.some(e => /^signed \/ numbered$/i.test(e.l||""))) i.extra.push({l:"Signed / numbered", v}); } }); } }
+  // One-time (2026-12-21): Eric folded "Laser print" into "Printouts" in Medium (fewer kinds to keep up with).
+  if(!cat.migLaser){ cat.migLaser = 1; const isLaser = v => /^laser[\s-]*print(s|ed|outs?)?$/i.test(String(v).trim());
+    cat.collections.forEach(c => (c.fields||[]).filter(f => f.k === "medium" || /^medium\b/i.test(String(f.l||""))).forEach(f => {
+      const mine = cat.items.filter(i => i.collectionId === c.id && i.fields && i.fields[f.k]);
+      const all = [...(f.opts||[]), ...mine.flatMap(i => splitMulti(i.fields[f.k]))];
+      if(!all.some(isLaser)) return;
+      const to = all.find(v => /^print[\s-]*outs?$/i.test(String(v).trim())) || "Printouts";
+      if(f.opts) f.opts = [...new Set(f.opts.map(o => isLaser(o) ? to : o))];
+      mine.forEach(i => { const v = i.fields[f.k];
+        i.fields[f.k] = f.multi ? [...new Set(splitMulti(v).map(x => isLaser(x) ? to : x))].join(", ") : (isLaser(v) ? to : v); }); })); }
   // One-time: records formats moved to LP / 7" / 10" style choices.
   if(!cat.migFormats){ cat.migFormats = 1; const rc = cat.collections.find(c => c.id === "records"); const ff = rc && rc.fields.find(f => f.k === "format");
     if(ff){ const pf = PRESETS[0].fields.find(f => f.k === "format").opts; ff.opts = [...new Set([...pf, ...(ff.opts||[]).filter(o => o !== '7" single')])];
