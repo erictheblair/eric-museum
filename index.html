@@ -926,7 +926,7 @@ a.st-bar:hover{background:color-mix(in srgb,var(--ink) 6%,transparent)}
 
 <script>
 "use strict";
-const APP_VERSION = "2026.12.21.7";
+const APP_VERSION = "2026.12.21.8";
 /* ============================================================
    Collection presets and data model
    ============================================================ */
@@ -1851,22 +1851,26 @@ function viewHall(id, params){
   const q = params.get("q") || "", sort = params.get("sort") || (c && c.sort) || LS.get("cm.sort."+id, "title"), tag = params.get("tag") || "";
   const ins = searchIns(c, inHall(id)), sinRaw = params.get("in") || LS.get("cm.sin." + id, "all"), sin = ins.some(x => x[0] === sinRaw) ? sinRaw : "all";
   const fav = params.get("fav") === "1", nophoto = params.get("nophoto") === "1", cond = params.get("cond") || "", unmatched = params.get("unmatched") === "1", lg = params.get("lg") === "1", sg = params.get("sg") === "1";
+  const loc = params.get("loc") || "", mk = params.get("mk") || "", dec = params.get("dec") || "";
   const fsel = {}; c.fields.forEach(f => { const v = params.get("f." + f.k); if(v && !(priv && f.priv)) fsel[f.k] = v; });
   document.title = c.name + " · " + (cat.title||"The Museum");
   const all = inHall(id);
   const tags = [...new Set(all.flatMap(i => i.tags||[]))].sort();
   const list = sortItems(searchItems(all, q, sin).filter(i => (!tag || (i.tags||[]).includes(tag)) && (!fav || i.favorite) && (!lg || i.letGo) && (!sg || i.signed) && (!nophoto || !cover(i)) && (!unmatched || !isMatched(i))
-    && (!cond || (i.condition||"") === cond) && Object.entries(fsel).every(([k,v]) => fieldVals(i, k).includes(v) || ((i.fields||{})[k]||"") === v)), sort);
+    && (!cond || (i.condition||"") === cond) && (!loc || locsOf(i).includes(loc)) && (!mk || makersOf(i).includes(mk)) && (!dec || decadeOf(i) === dec) && Object.entries(fsel).every(([k,v]) => fieldVals(i, k).includes(v) || ((i.fields||{})[k]||"") === v)), sort);
   const total = all.reduce((s,i)=>s+(+i.value||0),0);
   if(sort === "maker" && lookupKind(c) === "music"){ const h0 = location.hash; fillMakerSort(all, () => { if(location.hash === h0 && scrollY < 300 && !pieceOv) route(); }); }
   hallOrder[id] = list.map(i => i.id);
-  const state = {q, in:sin === "all" ? "" : sin, sort, tag, fav:fav?"1":"", lg:lg?"1":"", sg:sg?"1":"", nophoto:nophoto?"1":"", unmatched:unmatched?"1":"", cond, ...Object.fromEntries(Object.entries(fsel).map(([k,v]) => ["f." + k, v]))};
+  const state = {q, in:sin === "all" ? "" : sin, sort, tag, fav:fav?"1":"", lg:lg?"1":"", sg:sg?"1":"", nophoto:nophoto?"1":"", unmatched:unmatched?"1":"", cond, loc, mk, dec, ...Object.fromEntries(Object.entries(fsel).map(([k,v]) => ["f." + k, v]))};
   const link = (o) => { const p = new URLSearchParams({...state, ...o}); [...p.keys()].forEach(k=>{ if(!p.get(k)) p.delete(k); }); return "#/c/"+id+(p.toString()?"?"+p:""); };
   // Filter choices come from what's actually in this gallery.
   const distinct = get => [...new Set(all.map(get).filter(Boolean))].sort((a,b) => String(a).localeCompare(String(b), undefined, {numeric:true}));
-  const conds = distinct(i => i.condition).sort((a,b) => condRank(a) - condRank(b));
-  const ffields = c.fields.filter(f => !(priv && f.priv)).map(f => ({f, vals:f.multi ? [...new Set(all.flatMap(i => fieldVals(i, f.k)))].sort((a,b) => a.localeCompare(b, undefined, {numeric:true})) : distinct(i => (i.fields||{})[f.k])})).filter(x => x.vals.length >= 2 && x.vals.length <= 60);
-  const active = [fav && ["★ Highlights", {fav:""}], lg && ["🤔 Considering letting go", {lg:""}], sg && [isAutoColl(c) ? "✍ From other collections" : "✍ Autographed", {sg:""}], nophoto && ["Missing photos", {nophoto:""}], unmatched && ["Not matched yet", {unmatched:""}], cond && ["Condition: " + cond, {cond:""}],
+  // Which filters show is picked per collection in Edit collection (⚲ Filter ticks).
+  const conds = filtOn(c, "_cond") ? distinct(i => i.condition).sort((a,b) => condRank(a) - condRank(b)) : [];
+  const many = get => [...new Set(all.flatMap(get))].filter(Boolean).sort((a,b) => String(a).localeCompare(String(b), undefined, {numeric:true, sensitivity:"base"}));
+  const locs = filtOn(c, "_loc") ? many(locsOf) : [], mks = filtOn(c, "_maker") ? many(makersOf) : [], decs = filtOn(c, "_decade") ? many(i => [decadeOf(i)]) : [];
+  const ffields = c.fields.filter(f => !(priv && f.priv) && !f.nof).map(f => ({f, vals:f.multi ? [...new Set(all.flatMap(i => fieldVals(i, f.k)))].sort((a,b) => a.localeCompare(b, undefined, {numeric:true})) : distinct(i => (i.fields||{})[f.k])})).filter(x => x.vals.length >= 2 && x.vals.length <= 60);
+  const active = [fav && ["★ Highlights", {fav:""}], lg && ["🤔 Considering letting go", {lg:""}], sg && [isAutoColl(c) ? "✍ From other collections" : "✍ Autographed", {sg:""}], nophoto && ["Missing photos", {nophoto:""}], unmatched && ["Not matched yet", {unmatched:""}], cond && ["Condition: " + cond, {cond:""}], loc && ["📍 " + loc, {loc:""}], mk && [(c.maker||"Maker") + ": " + mk, {mk:""}], dec && [dec, {dec:""}],
     ...Object.entries(fsel).map(([k,v]) => [(c.fields.find(f=>f.k===k)||{}).l + ": " + v, {["f." + k]:""}]), tag && ["Tag: " + tag, {tag:""}]].filter(Boolean);
   const showFilters = params.get("filters") === "1";
   // Group headers: letters for names, decades for years, grades for condition.
@@ -1890,7 +1894,10 @@ function viewHall(id, params){
     ${showFilters ? `<div class="filters" id="filt">
       ${conds.length ? `<label>Condition<select data-p="cond"><option value="">Any</option>${conds.map(v=>`<option ${v===cond?"selected":""}>${esc(v)}</option>`).join("")}</select></label>` : ""}
       ${ffields.map(({f,vals}) => `<label>${esc(f.l)}<select data-p="f.${f.k}"><option value="">Any</option>${vals.map(v=>`<option ${v===fsel[f.k]?"selected":""}>${esc(v)}</option>`).join("")}</select></label>`).join("")}
-      ${tags.length ? `<label>Tag<select data-p="tag"><option value="">Any</option>${tags.map(v=>`<option ${v===tag?"selected":""}>${esc(v)}</option>`).join("")}</select></label>` : ""}
+      ${mks.length >= 2 || mk ? `<label>${esc(c.maker||"Maker")}<select data-p="mk"><option value="">Any</option>${mks.map(v=>`<option ${v===mk?"selected":""}>${esc(v)}</option>`).join("")}</select></label>` : ""}
+      ${decs.length >= 2 || dec ? `<label>Decade<select data-p="dec"><option value="">Any</option>${decs.map(v=>`<option ${v===dec?"selected":""}>${esc(v)}</option>`).join("")}</select></label>` : ""}
+      ${locs.length >= 2 || loc ? `<label>Where it lives<select data-p="loc"><option value="">Any</option>${locs.map(v=>`<option ${v===loc?"selected":""}>${esc(v)}</option>`).join("")}</select></label>` : ""}
+      ${tags.length && filtOn(c, "_tag") ? `<label>Tag<select data-p="tag"><option value="">Any</option>${tags.map(v=>`<option ${v===tag?"selected":""}>${esc(v)}</option>`).join("")}</select></label>` : ""}
       <label class="check"><input type="checkbox" data-c="fav" ${fav?"checked":""}> ★ Highlights only</label>
       ${sg || all.some(i => i.signed) ? `<label class="check"><input type="checkbox" data-c="sg" ${sg?"checked":""}> ✍ ${isAutoColl(c) ? "From other collections" : "Autographed"}</label>` : ""}
       ${lg || all.some(i => i.letGo) ? `<label class="check"><input type="checkbox" data-c="lg" ${lg?"checked":""}> 🤔 Considering letting go</label>` : ""}
@@ -4124,6 +4131,11 @@ const fieldOf = (i, k) => (coll(i.collectionId).fields || []).find(f => f.k === 
 const fieldVals = (i, k) => { const v = (i.fields||{})[k]; if(!v) return []; const f = fieldOf(i, k); return f && f.multi ? splitMulti(v) : [String(v)]; };
 /* A piece can have more than one artist / author / maker: it.maker is the main one (used for sorting and lookups),
    it.makers the others. */
+// Search filters a collection offers: its fields (unless ⚲ Filter is unticked, f.nof) plus these built-ins, set in Edit collection (c.filt).
+const FILT_BUILTIN = [["_cond", "Condition", 1], ["_loc", "Where it lives", 1], ["_maker", "", 0], ["_decade", "Decade", 0], ["_tag", "Tag", 1]];
+const filtOn = (c, k) => { const v = (c.filt||{})[k]; return v == null ? !!(FILT_BUILTIN.find(b => b[0] === k)||[])[2] : !!v; };
+const locsOf = i => [i.location, ...(i.copies||[]).map(x => x.location)].map(x => String(x||"").trim()).filter(Boolean);
+const decadeOf = i => { const y = parseInt((String(i.year||"").match(/\d{4}/)||[""])[0]); return y ? Math.floor(y/10)*10 + "s" : ""; };
 const makersOf = i => [i.maker, ...(i.makers||[])].map(x => String(x||"").trim()).filter(Boolean);
 const andList = a => a.length < 2 ? (a[0] || "") : a.slice(0, -1).join(", ") + " & " + a[a.length - 1];
 const byWho = i => andList(makersOf(i));
@@ -5712,6 +5724,7 @@ function viewGallery(id){
     <div style="grid-column:2/-1;display:flex;flex-wrap:wrap;gap:4px 16px">
     <label class="check" title="Dropdown: pick from a list of choices, and add new ones right from the piece form"><input type="checkbox" data-fdd ${isDD(f)?"checked":""}> ▾ List</label>
     <label class="check" title="Several: a piece can have more than one (e.g. Screenprint and Gold leaf)"><input type="checkbox" data-fm ${f.multi?"checked":""}> ＋ Several</label>
+    <label class="check" title="Show this field under ⚲ Filter on the collection page"><input type="checkbox" data-ff ${f.nof?"":"checked"}> ⚲ Filter</label>
     <label class="check" title="Private: hidden when values are hidden"><input type="checkbox" data-fp ${f.priv?"checked":""}> 🔒 Private</label></div>
     <input data-fo value="${esc((f.opts||[]).join(", "))}" placeholder="List choices, comma separated (tick ▾ List; you can add more from any piece)" aria-label="Dropdown choices" ${inp.replace('padding:9px 10px','padding:7px 10px;font-size:.85rem;grid-column:2/-1')}>
     <input data-fd value="${esc(f.def||"")}" placeholder="Starts as (optional), e.g. USA" aria-label="Value new pieces start with" ${inp.replace('padding:9px 10px','padding:7px 10px;font-size:.85rem;grid-column:2/-1')}></div>`;
@@ -5728,9 +5741,13 @@ function viewGallery(id){
       <div class="f"><label for="glook">Look up info from</label><select id="glook">${Object.entries(LOOKUPS).map(([k,l]) => `<option value="${k}" ${k===lookupKind(g)?"selected":""}>${esc(l)}</option>`).join("")}</select></div>
     </div></fieldset>
     <fieldset><legend>Fields</legend>
-      <p style="color:var(--muted);font-size:.82rem;margin:0 0 10px">Rename fields freely; your entries stay attached. ▾ List makes a field a dropdown you pick from; add new choices with “＋ Add new…” right on a piece. ＋ Several lets a piece have more than one (Screenprint and Gold leaf). 🔒 hides a field when values are hidden. Removing a field moves anything you'd entered into that piece's “More details”, so nothing is lost. Drag ⠿ to change the order fields appear in when you add or view a piece. “Starts as” fills that field in for each new piece (you can still change it).</p>
+      <p style="color:var(--muted);font-size:.82rem;margin:0 0 10px">Rename fields freely; your entries stay attached. ▾ List makes a field a dropdown you pick from; add new choices with “＋ Add new…” right on a piece. ＋ Several lets a piece have more than one (Screenprint and Gold leaf). 🔒 hides a field when values are hidden. Removing a field moves anything you'd entered into that piece's “More details”, so nothing is lost. ⚲ Filter shows the field in the collection's filters (untick ones you never filter by). Drag ⠿ to change the order fields appear in when you add or view a piece. “Starts as” fills that field in for each new piece (you can still change it).</p>
       <div id="frows" style="display:grid;gap:8px">${rowsHTML}</div>
       <div class="actions" style="margin-top:10px"><button type="button" class="iconbtn" id="addF">＋ Add a field</button></div>
+    </fieldset>
+    <fieldset><legend>Other filters</legend>
+      <p style="color:var(--muted);font-size:.82rem;margin:0 0 10px">Besides the fields ticked ⚲ Filter above, the ⚲ Filter panel on this collection's page can offer these. A filter only appears once pieces have at least two different values for it.</p>
+      <div style="display:flex;flex-wrap:wrap;gap:6px 18px">${FILT_BUILTIN.map(([k, l]) => `<label class="check"><input type="checkbox" data-fb="${k}" ${filtOn(g, k)?"checked":""}> ${esc(l || g.maker || "Maker")}</label>`).join("")}</div>
     </fieldset>
     ${n ? `<fieldset><legend>Tidy up values</legend>
       <p style="color:var(--muted);font-size:.82rem;margin:0 0 10px">Merge spellings so sorting and filtering stay clean, e.g. change every “12 inch” to “LP”. Applies to all ${n} pieces in this collection right away.</p>
@@ -5798,12 +5815,12 @@ function viewGallery(id){
   };
   document.getElementById("gf").onsubmit = async e => {
     e.preventDefault();
-    const fields = [...app.querySelectorAll("#frows .frow:not([data-core])")].map(r => ({k:r.dataset.k || "f_" + uid().slice(-6), l:r.querySelector("[data-fl]").value.trim(), priv:r.querySelector("[data-fp]").checked, dd:r.querySelector("[data-fdd]").checked, multi:r.querySelector("[data-fm]").checked,
+    const fields = [...app.querySelectorAll("#frows .frow:not([data-core])")].map(r => ({k:r.dataset.k || "f_" + uid().slice(-6), l:r.querySelector("[data-fl]").value.trim(), priv:r.querySelector("[data-fp]").checked, dd:r.querySelector("[data-fdd]").checked, multi:r.querySelector("[data-fm]").checked, nof:!r.querySelector("[data-ff]").checked,
         opts:[...new Set(r.querySelector("[data-fo]").value.split(",").map(x=>x.trim()).filter(Boolean))], def:r.querySelector("[data-fd]").value.trim()}))
       .filter(f => f.l).map(f => { const o = orig.fields.find(x => x.k === f.k); const out = {...(o||{}), ...f, priv:f.priv || undefined};
         // A list with no choices typed starts with whatever is already filled in on the pieces; unticking ▾ List makes it free text again (values stay).
         if(out.dd && !out.opts.length) out.opts = [...new Set(cat.items.filter(i => i.collectionId === id).flatMap(i => f.multi ? splitMulti((i.fields||{})[f.k]) : [String((i.fields||{})[f.k]||"").trim()]).filter(Boolean))].sort((a, b) => a.localeCompare(b, undefined, {numeric:true, sensitivity:"base"}));
-        if(!out.dd){ delete out.opts; delete out.dd; } else out.dd = 1; if(out.multi) out.multi = 1; else delete out.multi;
+        if(!out.dd){ delete out.opts; delete out.dd; } else out.dd = 1; if(out.multi) out.multi = 1; else delete out.multi; if(out.nof) out.nof = 1; else delete out.nof;
         if(!(out.opts||[]).length) delete out.opts; if(!out.def) delete out.def; return out; });
     // Year goes after whichever field is just above its row (none: before the fields, as usual)
     const yr = app.querySelector('#frows [data-core="year"]'), rowsAll = [...app.querySelectorAll("#frows .frow")], above = rowsAll.slice(0, rowsAll.indexOf(yr)).filter(r => !r.dataset.core && r.querySelector("[data-fl]").value.trim());
@@ -5811,7 +5828,8 @@ function viewGallery(id){
     const removed = orig.fields.filter(f => !fields.some(x => x.k === f.k));
     const backup = JSON.stringify({c:orig, items:cat.items.filter(i=>i.collectionId===id)});
     removed.forEach(f => cat.items.forEach(i => { if(i.collectionId === id && i.fields && i.fields[f.k]){ i.extra = i.extra || []; i.extra.push({l:f.l, v:i.fields[f.k]}); delete i.fields[f.k]; } }));
-    Object.assign(orig, {name:document.getElementById("gname").value.trim() || g.name, icon:document.getElementById("gicon").value.trim() || "📦", maker:document.getElementById("gmaker").value.trim() || "Maker", lookup:document.getElementById("glook").value, fields});
+    Object.assign(orig, {name:document.getElementById("gname").value.trim() || g.name, icon:document.getElementById("gicon").value.trim() || "📦", maker:document.getElementById("gmaker").value.trim() || "Maker", lookup:document.getElementById("glook").value, fields,
+      filt:Object.fromEntries([...app.querySelectorAll("[data-fb]")].map(b => [b.dataset.fb, b.checked ? 1 : 0]))});
     if(yearAfter) orig.yearAfter = yearAfter; else delete orig.yearAfter;
     if(orig.lookup === "comic" && !orig.comicSetup){ orig.comicSetup = 1; const norm = x => String(x).toLowerCase().replace(/[^a-z0-9]/g,"");
       const add = COMIC_FIELDS.filter(f => !orig.fields.some(x => norm(x.l) === norm(f.l) || x.k === f.k)).map(f => JSON.parse(JSON.stringify(f)));
@@ -5974,6 +5992,8 @@ async function boot(){
         const ed = v.match(/\b\d+\s*\/\s*\d+\b/); if(ed && !String(i.fields.edition || "").trim() && pc.fields.some(f => f.k === "edition")) i.fields.edition = ed[0].replace(/\s+/g, "");
         if(!/^(yes|y|x|✓|✔|no|n|none|signed)\.?$/i.test(v)){ i.extra = i.extra || [];
           if(!i.extra.some(e => /^signed \/ numbered$/i.test(e.l||""))) i.extra.push({l:"Signed / numbered", v}); } }); } }
+  // One-time (2026-12-21): Eric doesn't filter art by edition, but does by where it lives (location is on by default everywhere).
+  if(!cat.migFiltEd){ cat.migFiltEd = 1; const pc = cat.collections.find(c => c.id === "prints"); const ef = pc && (pc.fields||[]).find(f => f.k === "edition"); if(ef) ef.nof = 1; }
   // One-time (2026-12-21): Eric folded "Laser print" into "Printouts" in Medium (fewer kinds to keep up with).
   if(!cat.migLaser){ cat.migLaser = 1; const isLaser = v => /^laser[\s-]*print(s|ed|outs?)?$/i.test(String(v).trim());
     cat.collections.forEach(c => (c.fields||[]).filter(f => f.k === "medium" || /^medium\b/i.test(String(f.l||""))).forEach(f => {
