@@ -5682,7 +5682,7 @@ async function boot(){
   if(!cat.migMulti){ cat.migMulti = 1; const pc = cat.collections.find(c => c.id === "prints"), mf = pc && pc.fields.find(f => f.k === "medium");
     if(mf && mf.multi === undefined) mf.multi = 1; }
   // One-time (2026-12-21): Art Prints › "Signed / numbered" field goes away; the ✍ Autographed checkbox does that job, and puts the
-  // piece in the Autographs collection too. A typed "yes"/"signed…" ticks the box; any other wording is kept under More details.
+  // piece in the Autographs collection too. A "12/50" goes to Edition when that's empty. A typed "yes"/"signed…" ticks the box; any other wording is kept under More details.
   if(!cat.migArtSigned){ cat.migArtSigned = 1; const pc = cat.collections.find(c => c.id === "prints");
     const sf = pc && pc.fields.find(f => f.k === "signed" && /^signed\s*\/\s*numbered/i.test(String(f.l||"")));
     if(sf){ pc.fields = pc.fields.filter(f => f !== sf);
@@ -5690,6 +5690,7 @@ async function boot(){
         const v = String(i.fields[sf.k] || "").trim(); delete i.fields[sf.k]; if(!v) return;
         const no = /^(no|n|none|not signed|unsigned)\.?$/i.test(v) || /\bun-?signed\b|\bnot signed\b/i.test(v);
         if(!no && (/^(yes|y|x|✓|✔)$/i.test(v) || /sign|autograph/i.test(v)) && !i.signed) setSigned(i, true);
+        const ed = v.match(/\b\d+\s*\/\s*\d+\b/); if(ed && !String(i.fields.edition || "").trim() && pc.fields.some(f => f.k === "edition")) i.fields.edition = ed[0].replace(/\s+/g, "");
         if(!/^(yes|y|x|✓|✔|no|n|none|signed)\.?$/i.test(v)){ i.extra = i.extra || [];
           if(!i.extra.some(e => /^signed \/ numbered$/i.test(e.l||""))) i.extra.push({l:"Signed / numbered", v}); } }); } }
   // One-time: records formats moved to LP / 7" / 10" style choices.
