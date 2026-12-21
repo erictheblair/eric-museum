@@ -905,7 +905,7 @@ a.st-bar:hover{background:color-mix(in srgb,var(--ink) 6%,transparent)}
 
 <script>
 "use strict";
-const APP_VERSION = "2026.12.21.3";
+const APP_VERSION = "2026.12.21.4";
 /* ============================================================
    Collection presets and data model
    ============================================================ */
@@ -2371,11 +2371,21 @@ function lightbox(src, nav){
   lb.onclick = e => { if(e.target === lb) close(); };
   if(multi){
     lb.querySelectorAll(".lbnav").forEach(b => b.onclick = e => { e.stopPropagation(); go(b.classList.contains("next") ? 1 : -1); });
-    let sx = null, sy = 0;
-    lb.addEventListener("touchstart", e => { if(e.touches.length !== 1 || img.classList.contains("zoom")){ sx = null; return; } sx = e.touches[0].clientX; sy = e.touches[0].clientY; }, {passive:true});
-    lb.addEventListener("touchend", e => { if(sx == null) return; const t = e.changedTouches[0], dx = t.clientX - sx, dy = t.clientY - sy; sx = null;
-      if(Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5 && (!window.visualViewport || visualViewport.scale <= 1.01)) go(dx < 0 ? 1 : -1); }, {passive:true});
   }
+  // Swipe left / right for the next / previous photo; swipe up or down to close and go back to the piece.
+  // (Not while zoomed in, so you can still move around a zoomed photo.)
+  let sx = null, sy = 0, vert = false;
+  const unzoomed = () => !img.classList.contains("zoom") && (!window.visualViewport || visualViewport.scale <= 1.01);
+  lb.addEventListener("touchstart", e => { vert = false; if(e.touches.length !== 1 || !unzoomed() || e.target.closest("button")){ sx = null; return; } sx = e.touches[0].clientX; sy = e.touches[0].clientY; }, {passive:true});
+  lb.addEventListener("touchmove", e => { if(sx == null) return; const t = e.touches[0], dx = t.clientX - sx, dy = t.clientY - sy;
+    if(!vert && Math.abs(dy) > 12 && Math.abs(dy) > Math.abs(dx) * 1.5) vert = true;
+    if(vert){ img.style.transition = "none"; img.style.transform = `translateY(${dy}px)`; lb.style.backgroundColor = `rgba(10,8,6,${Math.max(.35, .96 - Math.abs(dy) / 500)})`; } }, {passive:true});
+  lb.addEventListener("touchend", e => { if(sx == null) return; const t = e.changedTouches[0], dx = t.clientX - sx, dy = t.clientY - sy; sx = null;
+    if(vert){ vert = false;
+      if(Math.abs(dy) > 80){ img.style.transition = "transform .16s ease-in, opacity .16s"; img.style.transform = `translateY(${dy > 0 ? innerHeight : -innerHeight}px)`; img.style.opacity = "0"; setTimeout(close, 150); }
+      else { img.style.transition = "transform .2s ease-out"; img.style.transform = ""; lb.style.backgroundColor = ""; }
+      return; }
+    if(multi && Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) go(dx < 0 ? 1 : -1); }, {passive:true});
   function k(e){
     if(!lb.isConnected) return document.removeEventListener("keydown", k);
     if(e.key === "Escape") close();
@@ -5718,6 +5728,16 @@ async function boot(){
         const ed = v.match(/\b\d+\s*\/\s*\d+\b/); if(ed && !String(i.fields.edition || "").trim() && pc.fields.some(f => f.k === "edition")) i.fields.edition = ed[0].replace(/\s+/g, "");
         if(!/^(yes|y|x|✓|✔|no|n|none|signed)\.?$/i.test(v)){ i.extra = i.extra || [];
           if(!i.extra.some(e => /^signed \/ numbered$/i.test(e.l||""))) i.extra.push({l:"Signed / numbered", v}); } }); } }
+  // One-time (2026-12-21): Eric folded "Laser print" into "Printouts" in Medium (fewer kinds to keep up with).
+  if(!cat.migLaser){ cat.migLaser = 1; const isLaser = v => /^laser[\s-]*print(s|ed|outs?)?$/i.test(String(v).trim());
+    cat.collections.forEach(c => (c.fields||[]).filter(f => f.k === "medium" || /^medium\b/i.test(String(f.l||""))).forEach(f => {
+      const mine = cat.items.filter(i => i.collectionId === c.id && i.fields && i.fields[f.k]);
+      const all = [...(f.opts||[]), ...mine.flatMap(i => splitMulti(i.fields[f.k]))];
+      if(!all.some(isLaser)) return;
+      const to = all.find(v => /^print[\s-]*outs?$/i.test(String(v).trim())) || "Printouts";
+      if(f.opts) f.opts = [...new Set(f.opts.map(o => isLaser(o) ? to : o))];
+      mine.forEach(i => { const v = i.fields[f.k];
+        i.fields[f.k] = f.multi ? [...new Set(splitMulti(v).map(x => isLaser(x) ? to : x))].join(", ") : (isLaser(v) ? to : v); }); })); }
   // One-time: records formats moved to LP / 7" / 10" style choices.
   if(!cat.migFormats){ cat.migFormats = 1; const rc = cat.collections.find(c => c.id === "records"); const ff = rc && rc.fields.find(f => f.k === "format");
     if(ff){ const pf = PRESETS[0].fields.find(f => f.k === "format").opts; ff.opts = [...new Set([...pf, ...(ff.opts||[]).filter(o => o !== '7" single')])];
