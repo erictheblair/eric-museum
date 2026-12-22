@@ -991,7 +991,7 @@ a.st-bar:hover{background:color-mix(in srgb,var(--ink) 6%,transparent)}
 
 <script>
 "use strict";
-const APP_VERSION = "2026.12.22.6";
+const APP_VERSION = "2026.12.22.7";
 /* ============================================================
    Collection presets and data model
    ============================================================ */
@@ -1171,7 +1171,7 @@ class DropboxStore {
     catch(e){ if((e.summary||"").includes("not_found")) { this.rev=null; return null; } throw e; }
     const r = await fetch("https://content.dropboxapi.com/2/files/download", {method:"POST", headers:{Authorization:"Bearer " + await this.token(), "Dropbox-API-Arg":DropboxStore.arg({path:"/catalog.json"})}});
     if(!r.ok) throw new Error("Could not read your catalog from Dropbox (" + r.status + ")");
-    this.rev = meta.rev;
+    this.rev = meta.rev; this.freshLinks(meta.rev);
     const text = await r.text(), j = JSON.parse(text);
     this.base = text; // the catalog as last seen in Dropbox, for merging with changes made on another device
     return j;
@@ -1182,7 +1182,7 @@ class DropboxStore {
       const text = JSON.stringify(cat, null, 1);
       try{
         const m = await this.upload("/catalog.json", new Blob([text], {type:"application/json"}), this.rev ? {".tag":"update", update:this.rev} : {".tag":"add"});
-        this.rev = m.rev; this.base = text; return;
+        this.rev = m.rev; this.base = text; LS.set("cm.linksRev", m.rev); return;
       }catch(e){
         if(!(e.summary||"").includes("conflict") || tries >= 3) {
           if((e.summary||"").includes("conflict")) throw new Error("Your catalog was changed on another device. Reload the page to get the latest, then redo this change.");
@@ -1226,6 +1226,9 @@ class DropboxStore {
     await send("upload_session/finish", {cursor:{session_id, offset:off}, commit:{path:"/" + path, mode:"overwrite", autorename:false, mute:true}}, blob.slice(off));
   }
   async deleteFile(path){ this.links.delete(path); try{ await this.rpc("files/delete_v2", {path:"/" + path}); }catch(e){ if(!(e.summary||"").includes("not_found")) throw e; } }
+  // Photo links are remembered for a few hours. If the catalog changed somewhere else (another device
+  // replaced a photo at the same path), drop them all so nothing shows the old picture.
+  freshLinks(rev){ if(LS.get("cm.linksRev", null) === rev) return; this.links.clear(); LS.set("cm.links", {}); LS.set("cm.linksRev", rev); }
   forget(path){ this.links.delete(path); clearTimeout(this._lt); this._lt = setTimeout(()=>LS.set("cm.links", Object.fromEntries(this.links)), 500); }
   // Dropbox batch jobs answer "working on it": ask again until done.
   async job(start, check, body){
