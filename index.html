@@ -85,8 +85,29 @@ main{padding:20px 0 calc(120px + env(safe-area-inset-bottom))}
   .card .qe{display:flex;position:absolute;z-index:4;top:10px;right:10px;width:36px;height:36px;align-items:center;justify-content:center;border-radius:50%;border:1px solid var(--line);background:var(--surface);color:var(--ink);font-size:1rem;cursor:pointer;box-shadow:0 4px 12px rgba(0,0,0,.25);opacity:0;transform:scale(.9);transition:opacity .15s,transform .15s}
   .card:hover .qe,.card .qe:focus-visible{opacity:1;transform:none}
   .card .qe:hover{background:var(--ink);color:var(--bg)}}
-#qe .fgrid{margin-top:6px}
-#qe .qbar{display:flex;gap:8px;justify-content:flex-end;align-items:center;margin:16px -16px -18px;padding:12px 16px 14px;flex-wrap:wrap;position:sticky;bottom:-18px;background:var(--surface);border-radius:0 0 16px 16px;border-top:1px solid var(--line)}
+#qe .fgrid,#be .fgrid{margin-top:6px}
+/* Select several pieces */
+body.selmode #app .card .qe,body.selmode .fabs{display:none!important}
+body.selmode #app .card::before{content:"";position:absolute;z-index:5;top:8px;left:8px;width:26px;height:26px;border-radius:50%;border:2px solid #fff;background:rgba(0,0,0,.35);box-shadow:0 1px 6px rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;color:var(--accent-ink);font:700 15px/1 var(--sans,system-ui)}
+body.selmode #app .card.picked::before{content:"✓";background:var(--accent);border-color:var(--accent)}
+body.selmode #app .card.picked .frame{outline:3px solid var(--accent);outline-offset:2px}
+body.selmode #app .card .lgb{top:auto;bottom:10px}
+body.selmode.listview #app .card::before{position:static;flex:0 0 26px;border-color:var(--muted);box-shadow:none}
+body.selmode.listview #app .card.picked .frame{outline:none}
+body.selmode.listview #app .card.picked{background:var(--chip)}
+body.selmode #app .card{-webkit-user-select:none;user-select:none}
+.selbar{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(14px + env(safe-area-inset-bottom));z-index:16;display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:center;padding:10px 12px;border-radius:16px;background:var(--surface);border:1px solid var(--line);box-shadow:var(--shadow);width:max-content;max-width:calc(100% - 20px)}
+.selbar .sn{font-weight:600;padding:0 6px;white-space:nowrap}
+.selbar .iconbtn{height:40px;white-space:nowrap}
+@media (max-width:480px){.selbar{flex-wrap:nowrap;gap:6px;padding:8px}.selbar .iconbtn{padding:0 11px}.selbar .sn{padding:0 2px;font-size:.88rem}}
+.selbar [data-sc]:disabled{opacity:.45;cursor:default}
+body.selmode #app{padding-bottom:120px}
+#be .blab{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+#be .bclr{font-size:.75rem;color:var(--muted);display:flex;gap:4px;align-items:center;font-weight:400}
+#be input:disabled,#be select:disabled{opacity:.4}
+.toast.undo{display:flex;gap:14px;align-items:center}
+.toast.undo button{border:none;background:none;color:var(--accent);font:700 .9rem var(--sans,system-ui);cursor:pointer;padding:2px 4px}
+#qe .qbar,#be .qbar{display:flex;gap:8px;justify-content:flex-end;align-items:center;margin:16px -16px -18px;padding:12px 16px 14px;flex-wrap:wrap;position:sticky;bottom:-18px;background:var(--surface);border-radius:0 0 16px 16px;border-top:1px solid var(--line)}
 #layer:not(:empty) ~ #fsz,#edlayer:not(:empty) ~ #fsz{display:none}
 #qe .qbar a{margin-right:auto;font-size:.88rem}
 .frame{background:var(--frame);padding:7px;border-radius:4px;box-shadow:var(--shadow)}
@@ -158,7 +179,8 @@ form.edit{padding-bottom:84px}
 .groupbar{display:flex;flex-wrap:wrap;gap:4px;margin:8px 0 4px}
 .groupbar button{border:1px solid var(--line);background:var(--surface);border-radius:6px;min-width:30px;height:28px;padding:0 6px;font-size:.78rem;cursor:pointer}
 .filters{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin-top:10px;padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--surface)}
-.filters label{font-size:.75rem;color:var(--muted);display:flex;flex-direction:column;gap:3px}
+.filters label{font-size:.75rem;color:var(--muted);display:flex;flex-direction:column;justify-content:flex-end;gap:3px;min-width:0}
+.filters label>span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .filters select{height:36px;border:1px solid var(--line);border-radius:8px;background:var(--bg);padding:0 8px;min-width:0}
 .filters .check{flex-direction:row;font-size:.85rem;color:var(--ink);align-self:end;height:36px}
 .empty{border:1px dashed var(--line);border-radius:14px;padding:34px 18px;text-align:center;color:var(--muted)}
@@ -926,7 +948,7 @@ a.st-bar:hover{background:color-mix(in srgb,var(--ink) 6%,transparent)}
 
 <script>
 "use strict";
-const APP_VERSION = "2026.12.21.8";
+const APP_VERSION = "2026.12.21.9";
 /* ============================================================
    Collection presets and data model
    ============================================================ */
@@ -1605,6 +1627,136 @@ function quickEdit(id, keep){
     toast("Saved");
   };
 }
+/* ---------- Select several pieces and change them all at once ---------- */
+let pickSel = null;   // {cid, ids:Set, last} while choosing pieces in a collection
+const cardId = a => ((a.getAttribute("href") || "").match(/^#\/i\/([^?]+)/) || [])[1];
+function selPaint(){
+  if(!pickSel) return;
+  app.querySelectorAll(".card").forEach(a => { const on = pickSel.ids.has(cardId(a)); a.classList.toggle("picked", on); a.setAttribute("aria-pressed", String(on)); });
+  const bar = document.getElementById("selbar"); if(!bar) return;
+  const n = pickSel.ids.size, shown = hallOrder[pickSel.cid] || [], allOn = shown.length && shown.every(id => pickSel.ids.has(id));
+  bar.querySelector(".sn").textContent = n ? n + " selected" : "Tap to select";
+  const narrow = matchMedia("(max-width:480px)").matches;
+  bar.querySelector("[data-sa]").textContent = allOn ? (narrow ? "None" : "Select none") : (narrow ? "All " : "Select all ") + shown.length;
+  bar.querySelector("[data-sc]").disabled = !n;
+}
+function selStart(cid){ pickSel = {cid, ids:new Set(), last:null}; document.body.classList.add("selmode"); const y = scrollY; route(); scrollTo(0, y); }
+function selEnd(){ pickSel = null; document.body.classList.remove("selmode"); const y = scrollY; route(); scrollTo(0, y); }
+document.addEventListener("click", e => {
+  if(!pickSel || !document.body.classList.contains("selmode")) return;
+  const a = e.target.closest && e.target.closest("#app a.card"); if(!a) return;
+  const id = cardId(a); if(!id) return;
+  e.preventDefault(); e.stopImmediatePropagation();
+  const order = hallOrder[pickSel.cid] || [];
+  if(e.shiftKey && pickSel.last && order.includes(pickSel.last) && order.includes(id)){   // shift-click picks everything in between
+    const [x, y] = [order.indexOf(pickSel.last), order.indexOf(id)].sort((p, q) => p - q), on = !pickSel.ids.has(id);
+    order.slice(x, y + 1).forEach(k => on ? pickSel.ids.add(k) : pickSel.ids.delete(k));
+  }else if(pickSel.ids.has(id)) pickSel.ids.delete(id); else pickSel.ids.add(id);
+  pickSel.last = id; selPaint();
+}, true);
+document.addEventListener("keydown", e => { if(e.key === "Escape" && pickSel && !document.getElementById("layer").children.length) selEnd(); });
+function selBar(){
+  return `<div class="selbar" id="selbar" role="toolbar" aria-label="Selected pieces"><span class="sn"></span>
+    <button type="button" class="iconbtn" data-sa></button><button type="button" class="iconbtn primary" data-sc>✎ Change…</button><button type="button" class="iconbtn" data-sx>Done</button></div>`;
+}
+function wireSelBar(c){
+  const bar = document.getElementById("selbar"); if(!bar) return;
+  bar.querySelector("[data-sa]").onclick = () => { const shown = hallOrder[pickSel.cid] || [];
+    if(shown.length && shown.every(id => pickSel.ids.has(id))) shown.forEach(id => pickSel.ids.delete(id)); else shown.forEach(id => pickSel.ids.add(id)); selPaint(); };
+  bar.querySelector("[data-sx]").onclick = selEnd;
+  bar.querySelector("[data-sc]").onclick = () => bulkEdit([...pickSel.ids], c);
+  selPaint();
+}
+function bulkEdit(ids, c){
+  const items = ids.map(id => cat.items.find(i => i.id === id)).filter(Boolean); if(!items.length) return;
+  const own = items.filter(i => i.collectionId === c.id), L = document.getElementById("layer");
+  const fields = own.length ? c.fields.filter(f => !(priv && f.priv)) : [];
+  // What the selected pieces have now, so it's clear what you'd be changing.
+  const now = (get, list = items) => { const v = [...new Set(list.map(i => String(get(i) || "").trim()))];
+    return v.length === 1 ? (v[0] ? "Now: " + v[0] : "Now: blank on all") : "Now: " + v.filter(Boolean).length + " different" + (v.includes("") ? ", some blank" : ""); };
+  const KEEP = "Leave as is", sid = k => "b_" + k.replace(/[^\w-]/g, "");
+  const row = (k, label, input, wide) => `<div class="f${wide ? " full" : ""}"><div class="blab"><label for="${sid(k)}">${esc(label)}</label><label class="bclr"><input type="checkbox" data-clr="${esc(k)}"> Clear</label></div>${input}</div>`;
+  const textIn = (k, hint, list) => `<input id="${sid(k)}" name="${esc(k)}" placeholder="${esc(KEEP + " · " + hint)}"${list ? ` list="${list}"` : ""} autocomplete="off">`;
+  const pick = (k, opts, hint) => `<select id="${sid(k)}" name="${esc(k)}"><option value="">${esc(KEEP)} (${esc(hint.replace(/^Now: /, ""))})</option>${opts.map(o => `<option value="${esc(o)}">${esc(o)}</option>`).join("")}</select>`;
+  const tri = (k, label, has) => { const n = items.filter(has).length;
+    return `<div class="f"><label for="${sid(k)}">${label}</label><select id="${sid(k)}" name="${k}"><option value="">${KEEP} (${n ? n === items.length ? "all are" : n + " are" : "none are"})</option><option value="1">Yes, all of them</option><option value="0">No, none of them</option></select></div>`; };
+  const locs = [...new Set(cat.items.flatMap(locsOf))].sort((a, b) => a.localeCompare(b, undefined, {numeric:true, sensitivity:"base"}));
+  const ownTags = [...new Set(items.flatMap(i => i.tags || []))].sort();
+  const allTags = [...new Set(cat.items.flatMap(i => i.tags || []))].sort();
+  const extra = items.length - own.length;
+  L.innerHTML = `<div class="lightbox" id="be" style="align-items:flex-end;background:rgba(10,8,6,.6)"><div class="panel" role="dialog" aria-labelledby="beH" style="width:100%;max-width:720px;max-height:90vh;overflow:auto;margin:0;border-radius:16px 16px 0 0;padding-bottom:calc(16px + env(safe-area-inset-bottom))">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><h2 id="beH">Change ${items.length} piece${items.length === 1 ? "" : "s"}</h2><button class="iconbtn" id="beX" aria-label="Close">✕</button></div>
+    <p style="color:var(--muted);margin:.2rem 0 .8rem;font-size:.88rem">Only what you fill in changes. Anything left blank stays as it is on each piece.${extra ? ` ${extra} of these belong to other collections, so only the general boxes apply to them.` : ""}</p>
+    <form id="beF"><div class="fgrid">
+      ${row("location", "Where it lives", textIn("location", now(i => i.location), "beLocs"), true)}
+      ${items.some(i => (i.copies||[]).some(x => x.location)) ? `<p class="full" style="color:var(--muted);margin:-4px 0 4px;font-size:.8rem">Pieces you have several copies of: every copy moves to the new place too.</p>` : ""}
+      ${row("condition", "Condition", pick("condition", conditionList(), now(i => i.condition)))}
+      ${fields.map(f => row("x_" + f.k, f.multi ? f.l + " (adds to what's there)" : f.l, isDD(f) || (f.opts||[]).length ? pick("x_" + f.k, f.multi ? multiChoices(c, f) : f.opts||[], now(i => (i.fields||{})[f.k], own)) : textIn("x_" + f.k, now(i => (i.fields||{})[f.k], own), "beL_" + sid(f.k)), f.multi)).join("")}
+      <div class="f"><label for="b_addtags">Add tags (comma separated)</label><input id="b_addtags" name="addtags" list="beTags" autocomplete="off"></div>
+      <div class="f"><label for="b_rmtag">Remove a tag</label><select id="b_rmtag" name="rmtag"><option value="">—</option>${ownTags.map(t => `<option>${esc(t)}</option>`).join("")}</select></div>
+      ${tri("favorite", "★ Highlight", i => i.favorite)}
+      ${tri("signed", "✍ Autographed", i => i.signed)}
+      ${tri("letGo", "🤔 Considering letting go", i => i.letGo)}
+    </div>
+    <datalist id="beLocs">${locs.map(v => `<option value="${esc(v)}">`).join("")}</datalist>
+    <datalist id="beTags">${allTags.map(v => `<option value="${esc(v)}">`).join("")}</datalist>
+    ${fields.filter(f => !isDD(f) && !(f.opts||[]).length).map(f => `<datalist id="beL_${sid(f.k)}">${(f.multi ? multiChoices(c, f) : [...new Set(cat.items.filter(i => i.collectionId === c.id).map(i => (i.fields||{})[f.k]).filter(Boolean))].sort()).slice(0, 300).map(v => `<option value="${esc(v)}">`).join("")}</datalist>`).join("")}
+    <div class="qbar"><span id="beSum" style="color:var(--muted);margin-right:auto;font-size:.85rem"></span><button type="button" class="iconbtn" id="beC">Cancel</button><button type="submit" class="iconbtn primary">Change ${items.length}</button></div></form></div></div>`;
+  const close = () => { L.innerHTML = ""; document.removeEventListener("keydown", esc_); };
+  const esc_ = e => { if(e.key === "Escape"){ e.stopImmediatePropagation(); close(); } };
+  document.addEventListener("keydown", esc_, true);
+  document.getElementById("beX").onclick = close; document.getElementById("beC").onclick = close;
+  document.getElementById("be").onclick = e => { if(e.target.id === "be") close(); };
+  const f = document.getElementById("beF");
+  // Ticking Clear empties that box on every piece, so the box itself is turned off.
+  f.querySelectorAll("[data-clr]").forEach(cb => cb.onchange = () => { const el = f.elements[cb.dataset.clr]; el.disabled = cb.checked; if(cb.checked) el.value = ""; sum(); });
+  const plan = () => { const d = new FormData(f), ch = {};
+    f.querySelectorAll("[data-clr]").forEach(cb => { if(cb.checked) ch[cb.dataset.clr] = null; });
+    for(const [k, v] of d.entries()) if(String(v).trim()) ch[k] = String(v).trim();
+    return ch; };
+  const names = {location:"where it lives", condition:"condition", addtags:"tags", rmtag:"tags", favorite:"highlight", signed:"autographed", letGo:"letting go"};
+  fields.forEach(x => names["x_" + x.k] = x.l.split(/ [(\/]/)[0].toLowerCase());
+  const sum = () => { const k = [...new Set(Object.keys(plan()).map(k => names[k]))]; document.getElementById("beSum").textContent = k.length ? "Changes " + andList(k) : "Nothing to change yet"; };
+  f.addEventListener("input", sum); f.addEventListener("change", sum); sum();
+  f.onsubmit = async e => {
+    e.preventDefault();
+    const ch = plan(); if(!Object.keys(ch).length){ toast("Fill in what to change first."); return; }
+    const before = new Map(items.map(i => [i.id, JSON.stringify(i)])), stamp = new Date().toISOString();
+    let changed = 0;
+    items.forEach(it => {
+      const was = JSON.stringify(it);
+      if("location" in ch){ const v = ch.location || "";
+        if(v) it.location = v; else delete it.location;
+        if(it.copies) it.copies.forEach(x => { if(v) x.location = v; else delete x.location; }); }
+      if("condition" in ch){ if(ch.condition) it.condition = ch.condition; else delete it.condition; }
+      if(it.collectionId === c.id) fields.forEach(x => { const k = "x_" + x.k; if(!(k in ch)) return;
+        it.fields = it.fields || {};
+        let v = ch[k] || ""; if(v && x.multi) v = [...new Set([...splitMulti(it.fields[x.k]), ...splitMulti(v)].map(s => s.trim()).filter(Boolean))].join(", ");
+        if(v) it.fields[x.k] = v; else delete it.fields[x.k]; });
+      if(ch.addtags){ const add = ch.addtags.split(",").map(x => x.trim()).filter(Boolean); it.tags = [...new Set([...(it.tags||[]), ...add])]; }
+      if(ch.rmtag && it.tags) it.tags = it.tags.filter(t => t !== ch.rmtag);
+      if(ch.favorite) it.favorite = ch.favorite === "1";
+      if(ch.signed) setSigned(it, ch.signed === "1");
+      if(ch.letGo) setLetGo(it, ch.letGo === "1");
+      if(JSON.stringify(it) !== was){ it.updated = stamp; changed++; }
+    });
+    // Remember typed dropdown values in the list, like the full form does.
+    fields.forEach(x => { const v = ch["x_" + x.k]; if(v && x.dd && !(x.opts||[]).includes(v)) x.opts = [...(x.opts||[]), v]; });
+    close();
+    if(!changed){ toast("Those pieces already had that."); return; }
+    const undo = () => before.forEach((j, id) => { const it = cat.items.find(i => i.id === id); if(!it) return; Object.keys(it).forEach(k => delete it[k]); Object.assign(it, JSON.parse(j)); });
+    try{ await persist(); }catch(err){ undo(); alert("Couldn't save: " + err.message); return; }
+    selEnd();
+    undoBar(`Changed ${changed} piece${changed === 1 ? "" : "s"}`, async () => { undo(); try{ await persist(); toast("Put back the way it was"); }catch(err){ alert("Couldn't undo: " + err.message); } const y = scrollY; route(); scrollTo(0, y); });
+  };
+}
+function undoBar(msg, onUndo, ms = 12000){
+  document.querySelectorAll(".toast.undo").forEach(t => t.remove());
+  const t = document.createElement("div"); t.className = "toast undo"; t.setAttribute("role", "status");
+  t.innerHTML = `<span></span><button type="button">Undo</button>`; t.firstChild.textContent = msg;
+  t.querySelector("button").onclick = () => { t.remove(); onUndo(); };
+  document.body.appendChild(t); setTimeout(() => t.remove(), ms);
+}
 const floatSizer = () => {
   let f = document.getElementById("fsz");
   const src = document.querySelector("#app .sizer");
@@ -1887,13 +2039,13 @@ function viewHall(id, params){
   const sorts = [["title","Title (A–Z)"],["maker",c.maker||"Maker"],["year","Year (oldest)"],["yeard","Year (newest)"],["recent","Recently added"],["updated","Recently edited"],["condition","Condition"]].concat(c.fields.filter(f => isDD(f) && !(priv && f.priv)).map(f => ["f:" + f.k, f.l.split(/ [(\/]/)[0]]), priv?[]:[["value","Value (highest)"]]);
   paint(`<div class="crumbs" style="display:flex;justify-content:space-between;gap:8px"><span><a href="#/">Museum</a> › ${esc(c.name)}</span><span style="display:flex;gap:16px"><a href="#" id="exportG">⤓ Export</a><a href="#/gallery/${c.id}">✎ Edit collection</a></span></div>
   <section class="hero" style="padding-top:4px;padding-bottom:10px"><h1>${c.icon} ${esc(c.name)}</h1>
-    <div class="stats" style="align-items:center"><span><b>${list.length === all.length ? all.length : list.length + " of " + all.length}</b>${all.length===1?"piece":"pieces"}</span>${priv?"":`<span><b>${esc(money(total)||"$0")}</b>estimated value</span>`}<span style="margin-left:auto;display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:flex-end">${list.length > 1 ? `<button type="button" class="wallbtn" id="pickBtn" title="Let the museum choose one for you${active.length ? " (from what's filtered)" : ""}">🎲 Pick for me</button>` : ""}${all.some(cover) ? `<a class="wallbtn" href="#/wall/${id}" title="See these pieces framed on a museum wall">🖼 Gallery mode</a>` : ""}${sizer()}</span></div>
+    <div class="stats" style="align-items:center"><span><b>${list.length === all.length ? all.length : list.length + " of " + all.length}</b>${all.length===1?"piece":"pieces"}</span>${priv?"":`<span><b>${esc(money(total)||"$0")}</b>estimated value</span>`}<span style="margin-left:auto;display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:flex-end">${all.length ? `<button type="button" class="wallbtn" id="selBtn" aria-pressed="${!!pickSel}" title="Tick several pieces and change them all at once">${pickSel ? "☑ Selecting…" : "☑ Select"}</button>` : ""}${list.length > 1 ? `<button type="button" class="wallbtn" id="pickBtn" title="Let the museum choose one for you${active.length ? " (from what's filtered)" : ""}">🎲 Pick for me</button>` : ""}${all.some(cover) ? `<a class="wallbtn" href="#/wall/${id}" title="See these pieces framed on a museum wall">🖼 Gallery mode</a>` : ""}${sizer()}</span></div>
     <form class="search" id="sf">${searchBox("Search " + c.name.toLowerCase() + "…", q)}
       <select name="sort" aria-label="Sort">${sorts.map(([v,l])=>`<option value="${v}" ${v===sort?"selected":""}>Sort: ${esc(l)}</option>`).join("")}</select>
       <a class="iconbtn" href="${link({filters:showFilters?"":"1"})}" style="height:42px" aria-expanded="${showFilters}">⚲ Filter${active.length ? " (" + active.length + ")" : ""}</a></form>${searchModeBar(q, ins, sin)}
     ${showFilters ? `<div class="filters" id="filt">
       ${conds.length ? `<label>Condition<select data-p="cond"><option value="">Any</option>${conds.map(v=>`<option ${v===cond?"selected":""}>${esc(v)}</option>`).join("")}</select></label>` : ""}
-      ${ffields.map(({f,vals}) => `<label>${esc(f.l)}<select data-p="f.${f.k}"><option value="">Any</option>${vals.map(v=>`<option ${v===fsel[f.k]?"selected":""}>${esc(v)}</option>`).join("")}</select></label>`).join("")}
+      ${ffields.map(({f,vals}) => `<label title="${esc(f.l)}"><span>${esc(f.l.split(/ [(\/]/)[0])}</span><select data-p="f.${f.k}"><option value="">Any</option>${vals.map(v=>`<option ${v===fsel[f.k]?"selected":""}>${esc(v)}</option>`).join("")}</select></label>`).join("")}
       ${mks.length >= 2 || mk ? `<label>${esc(c.maker||"Maker")}<select data-p="mk"><option value="">Any</option>${mks.map(v=>`<option ${v===mk?"selected":""}>${esc(v)}</option>`).join("")}</select></label>` : ""}
       ${decs.length >= 2 || dec ? `<label>Decade<select data-p="dec"><option value="">Any</option>${decs.map(v=>`<option ${v===dec?"selected":""}>${esc(v)}</option>`).join("")}</select></label>` : ""}
       ${locs.length >= 2 || loc ? `<label>Where it lives<select data-p="loc"><option value="">Any</option>${locs.map(v=>`<option ${v===loc?"selected":""}>${esc(v)}</option>`).join("")}</select></label>` : ""}
@@ -1912,7 +2064,7 @@ function viewHall(id, params){
   ${!list.length ? `<div class="empty">${!all.length ? "This collection is empty. Add the first piece!" : q ? `Nothing here matches “${esc(q)}”.` : "Nothing matches these filters."}</div>`
     : grouped ? groups.map((g,n) => `<h3 class="grouphead" id="grp${n}">${esc(g.g)} <span style="color:var(--muted);font-family:var(--sans);font-size:.75rem;font-weight:400">${g.items.length}</span></h3><div class="grid">${g.items.map(plate).join("")}</div>`).join("")
     : `<div class="grid">${list.map(plate).join("")}</div>`}
-  <div class="fabs"><a class="fab ghost" href="#/new?scan=1&c=${id}">▦ Scan</a><a class="fab" href="#/new?c=${id}">＋ Add</a></div>`);
+  ${pickSel ? selBar() : `<div class="fabs"><a class="fab ghost" href="#/new?scan=1&c=${id}">▦ Scan</a><a class="fab" href="#/new?c=${id}">＋ Add</a></div>`}`);
   const f = document.getElementById("sf");
   liveSearch(v => link({q:v, filters:showFilters?"1":""}));
   f.sort.onchange = () => { LS.set("cm.sort."+id, f.sort.value); if(c.sort !== f.sort.value){ c.sort = f.sort.value; persist().catch(()=>{}); } location.hash = link({sort:f.sort.value, q:new FormData(f).get("q").trim(), filters:showFilters?"1":""}); };
@@ -1928,6 +2080,8 @@ function viewHall(id, params){
     next();
   };
   if(document.getElementById("pickBtn")) document.getElementById("pickBtn").onclick = () => spinPick(list, c);
+  if(document.getElementById("selBtn")) document.getElementById("selBtn").onclick = () => pickSel ? selEnd() : selStart(id);
+  if(pickSel) wireSelBar(c);
   document.getElementById("exportG").onclick = e => { e.preventDefault(); exportGallery(c, list); };
   app.querySelectorAll("[data-jump]").forEach(b => b.onclick = () => document.getElementById("grp" + b.dataset.jump).scrollIntoView({behavior:"smooth"}));
   hydrate(app);
@@ -5893,6 +6047,8 @@ function route(){
   if(document.getElementById("edlayer").children.length){ document.getElementById("edlayer").innerHTML = ""; document.body.style.overflow = ""; }
   pieceOv = null;
   document.body.classList.remove("wallmode");
+  if(pickSel && !(parts[0] === "c" && parts[1] === pickSel.cid)){ pickSel = null; }
+  document.body.classList.toggle("selmode", !!pickSel);
   fillGalNav(parts[0] === "c" || parts[0] === "wall" ? parts[1] : parts[0] === "i" || parts[0] === "edit" ? ((cat && cat.items.find(i => i.id === parts[1])) || {}).collectionId : "");
   window.scrollTo(0, 0);
   if(!parts.length) return viewHome(params);
