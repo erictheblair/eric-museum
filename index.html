@@ -221,6 +221,8 @@ form.edit{padding-bottom:84px}
 dl.facts{display:grid;grid-template-columns:auto 1fr;gap:8px 16px;margin:0;border-top:1px solid var(--line);padding-top:14px}
 dl.facts dt{color:var(--muted);font-size:.85rem;padding-top:1px}
 dl.facts dd{margin:0;overflow-wrap:anywhere}
+a.wholink{color:inherit;text-decoration:underline;text-decoration-color:color-mix(in srgb,currentColor 35%,transparent);text-underline-offset:3px}
+a.wholink:hover{text-decoration-color:currentColor}
 .notes{white-space:pre-wrap;background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin-top:16px}
 .docs{display:grid;gap:8px;margin-top:8px}
 .doc{display:flex;align-items:center;gap:10px;border:1px solid var(--line);background:var(--surface);border-radius:10px;padding:10px 12px;text-decoration:none;cursor:pointer;text-align:left;width:100%}
@@ -989,7 +991,7 @@ a.st-bar:hover{background:color-mix(in srgb,var(--ink) 6%,transparent)}
 
 <script>
 "use strict";
-const APP_VERSION = "2026.12.22.4";
+const APP_VERSION = "2026.12.22.5";
 /* ============================================================
    Collection presets and data model
    ============================================================ */
@@ -2388,9 +2390,9 @@ function viewItem(id, host){
   const facts = [];
   const add = (l, v, isPriv) => { if(v !== "" && v != null) facts.push([l, isPriv && priv ? hidden : esc(v)]); };
   const yearLate = c.yearAfter && c.fields.some(f => f.k === c.yearAfter);
-  add((c.maker || "Maker") + (makersOf(it).length > 1 && /[a-z]$/i.test(c.maker || "Maker") ? "s" : ""), byWho(it)); if(!yearLate) add("Year", it.year);
+  if(makersOf(it).length) facts.push([(c.maker || "Maker") + (makersOf(it).length > 1 && /[a-z]$/i.test(c.maker || "Maker") ? "s" : ""), andList(makersOf(it).map(whoLink))]); if(!yearLate) add("Year", it.year);
   c.fields.forEach(f => { add(f.l, (it.fields||{})[f.k], f.priv); if(yearLate && f.k === c.yearAfter) add("Year", it.year); });
-  add("Autographed", it.signed ? (it.signedBy ? "Signed by " + signedByText(it) : "Yes") : "");
+  if(it.signed) facts.push(["Autographed", signersOf(it).length ? "Signed by " + andList(signersOf(it).map(whoLink)) : "Yes"]);
   add("Release", it.bootleg ? "Bootleg (unofficial)" : ""); if(!hides(c, "condition")) add("Condition", it.condition); if(!hides(c, "qty")) add("Quantity", it.qty > 1 ? it.qty : ""); add("Barcode", it.barcode); add("Location", it.location);
   add("Acquired", [it.acquiredDate, it.source].filter(Boolean).join(" · "));
   if(it.price) facts.push(["Price paid", priv ? hidden : esc(money(it.price))]);
@@ -4334,6 +4336,29 @@ const decadeOf = i => { const y = parseInt((String(i.year||"").match(/\d{4}/)||[
 const makersOf = i => [i.maker, ...(i.makers||[])].map(x => String(x||"").trim()).filter(Boolean);
 const andList = a => a.length < 2 ? (a[0] || "") : a.slice(0, -1).join(", ") + " & " + a[a.length - 1];
 const byWho = i => andList(makersOf(i));
+// Artist pages: every piece by (or signed by) a person, across all collections. Names match ignoring case, spacing and a leading "The".
+const whoKey = s => String(s||"").toLowerCase().replace(/[‘’']/g, "'").replace(/^the\s+/, "").replace(/\s+/g, " ").trim();
+const whoLink = n => `<a class="wholink" href="#/by?n=${encodeURIComponent(n)}" title="Everything by ${esc(n)} in your collection">${esc(n)}</a>`;
+function viewBy(params){
+  const asked = params.get("n") || "", k = whoKey(asked);
+  // Show the spelling used most often in the catalog, whichever one was tapped.
+  const seen = {}; cat.items.forEach(i => [...makersOf(i), ...signersOf(i)].forEach(m => { if(whoKey(m) === k) seen[m] = (seen[m]||0) + 1; }));
+  const name = Object.keys(seen).sort((a, b) => seen[b] - seen[a])[0] || asked;
+  document.title = name + " · " + (cat.title || "The Museum");
+  const yr = i => parseInt((String(i.year||"").match(/\d{4}/)||["9999"])[0]);
+  const byYear = a => a.slice().sort((x, y) => yr(x) - yr(y) || String(x.title||"").localeCompare(String(y.title||"")));
+  const made = cat.items.filter(i => makersOf(i).some(m => whoKey(m) === k));
+  const signed = cat.items.filter(i => !made.includes(i) && signersOf(i).some(m => whoKey(m) === k));
+  const groups = cat.collections.map(c => ({c, items:byYear(made.filter(i => i.collectionId === c.id))})).filter(g => g.items.length);
+  const years = made.map(yr).filter(y => y < 9999), span = years.length ? (Math.min(...years) === Math.max(...years) ? String(years[0]) : Math.min(...years) + "–" + Math.max(...years)) : "";
+  paint(`<div class="crumbs"><a href="#/">Museum</a> › ${esc(name)}</div>
+  <section class="hero" style="padding-top:4px;padding-bottom:10px"><h1>${esc(name)}</h1>
+    <div class="stats"><span><b>${made.length}</b>${made.length === 1 ? "piece" : "pieces"}</span>${groups.length > 1 ? `<span><b>${groups.length}</b>collections</span>` : ""}${span ? `<span><b>${esc(span)}</b></span>` : ""}${signed.length ? `<span><b>${signed.length}</b>signed</span>` : ""}</div></section>
+  ${groups.map(g => `<div class="section-title"><h2>${g.c.icon} ${esc(g.c.name)}</h2><span>${g.items.length} ${g.items.length === 1 ? "piece" : "pieces"}</span></div><div class="grid">${g.items.map(plate).join("")}</div>`).join("")}
+  ${signed.length ? `<div class="section-title"><h2>✍ Signed by ${esc(name)}</h2><span>${signed.length} ${signed.length === 1 ? "piece" : "pieces"}</span></div><div class="grid">${byYear(signed).map(plate).join("")}</div>` : ""}
+  ${made.length || signed.length ? "" : `<div class="empty">Nothing by “${esc(name)}” in your collection.</div>`}`);
+  hydrate(app);
+}
 function multiInput(id, name, value, choices){
   return `<div class="multi" data-multi data-choices="${esc(JSON.stringify(choices||[]))}"><input type="hidden" name="${name}" value="${esc(splitMulti(value).join(", "))}">
     <div class="mchips"></div><div class="inrow"><input id="${id}" class="madd" placeholder="Type one and press Add" autocapitalize="words" enterkeyhint="done"><button type="button" class="iconbtn" data-madd>＋ Add</button></div>
@@ -6104,6 +6129,7 @@ function route(){
   if(parts[0]==="report") return viewReport();
   if(parts[0]==="stats") return viewStats();
   if(parts[0]==="letgo") return viewLetGo();
+  if(parts[0]==="by") return viewBy(params);
   if(parts[0]==="ask") return viewAsk(params);
   if(parts[0]==="gallery") return viewGallery(parts[1]);
   if(parts[0]==="wall") return viewWall(parts[1], params);
