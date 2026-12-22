@@ -221,6 +221,8 @@ form.edit{padding-bottom:84px}
 dl.facts{display:grid;grid-template-columns:auto 1fr;gap:8px 16px;margin:0;border-top:1px solid var(--line);padding-top:14px}
 dl.facts dt{color:var(--muted);font-size:.85rem;padding-top:1px}
 dl.facts dd{margin:0;overflow-wrap:anywhere}
+a.wholink{color:inherit;text-decoration:underline;text-decoration-color:color-mix(in srgb,currentColor 35%,transparent);text-underline-offset:3px}
+a.wholink:hover{text-decoration-color:currentColor}
 .notes{white-space:pre-wrap;background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin-top:16px}
 .docs{display:grid;gap:8px;margin-top:8px}
 .doc{display:flex;align-items:center;gap:10px;border:1px solid var(--line);background:var(--surface);border-radius:10px;padding:10px 12px;text-decoration:none;cursor:pointer;text-align:left;width:100%}
@@ -435,6 +437,47 @@ ol.tracks li.tgap{display:block;padding:0;height:10px;border-bottom:0}
 .wall.r-modern .wbar{background:linear-gradient(180deg,rgba(255,255,255,.9),rgba(255,255,255,0))}
 .wall.r-modern .wbtn,.wall.r-modern .wbar select,.wall.r-modern .wnav{background:rgba(255,255,255,.85);color:#222;border-color:rgba(0,0,0,.18)}
 .wall.r-modern .wtitle{color:#222} .wall.r-modern .wcount{color:#555}
+/* Clean rooms: no props between the pieces, just a warm wall, good light and the art.
+   Art gallery: warm plaster walls, a track light washing each piece, light oak frames and floor. */
+.wall.r-gallery{background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.012 .02' numOctaves='3' seed='7' stitchTiles='stitch'/%3E%3CfeDiffuseLighting lighting-color='%23fff' surfaceScale='1.1'%3E%3CfeDistantLight azimuth='235' elevation='62'/%3E%3C/feDiffuseLighting%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url%28%23n%29'/%3E%3C/svg%3E") 0 0/480px,radial-gradient(ellipse 90% 80% at 50% 38%,rgba(0,0,0,0) 40%,rgba(70,45,20,.22)),linear-gradient(180deg,#cdbda2,#ddd0b9 34%,#d6c8ae 70%,#c7b598);background-blend-mode:multiply,normal,normal;color:#2a2219}
+.wall.r-gallery .bay{background:none}
+.wall.r-gallery .bay::before{background:radial-gradient(ellipse 32% 46% at 50% 38%,rgba(255,240,212,.8),rgba(255,230,190,.3) 52%,transparent 76%)}
+.wall:is(.r-gallery,.r-spotlight) .bay::after{content:"";position:absolute;z-index:0;inset:0;pointer-events:none;background:radial-gradient(ellipse 30% 75% at 50% -6%,rgba(255,236,200,.42),rgba(255,236,200,.12) 55%,transparent 78%)}
+.wall.r-spotlight .bay::after{background:radial-gradient(ellipse 26% 75% at 50% -6%,rgba(255,222,165,.2),rgba(255,222,165,.06) 55%,transparent 78%)}
+.wall.r-gallery .floor{background:linear-gradient(180deg,#f3ece0 0,#f3ece0 7px,#d9ccb6 7px,#d9ccb6 8px,rgba(60,35,15,.45) 8px,rgba(60,35,15,0) 14px),linear-gradient(180deg,rgba(255,240,215,0),rgba(255,240,215,.14) 60%,rgba(60,35,15,.12)),linear-gradient(rgba(226,170,104,.55),rgba(226,170,104,.55)),url(rooms/floor-planks.jpg) 0 8px/auto calc(100% - 8px) repeat-x,#a87a48;background-blend-mode:normal,normal,screen,normal}
+/* The clean rooms' floors: planks run along the wall, thinner toward it, so they read as a floor seen from standing height. */
+.wall:is(.r-gallery,.r-salon,.r-spotlight) .floor{height:8vh}
+.wall.r-gallery .floor::before{background:#bfae94}
+.wall.r-gallery .pframe{background:linear-gradient(90deg,#b88a52,#d8b37f 22%,#c39a63 48%,#dcbb8a 74%,#b5864d);padding:clamp(6px,.9vw,10px);border-radius:1px;box-shadow:inset 0 0 0 1px rgba(80,50,20,.45),inset 0 0 0 2px rgba(255,240,210,.35),0 20px 38px rgba(70,45,20,.3),0 4px 10px rgba(70,45,20,.25)}
+.wall.r-gallery .pmat{background:#fbf8f1;box-shadow:inset 0 1px 4px rgba(60,40,20,.22)}
+.wall.r-gallery .pmat img{box-shadow:0 0 0 1px rgba(60,40,20,.14)}
+.wall.r-gallery .placard{background:#fbf8f1;color:#2a2219;font-family:var(--sans);border-radius:1px;box-shadow:0 1px 3px rgba(60,40,20,.25);padding:11px 15px 12px}
+.wall.r-gallery .placard .pt{font-weight:600;letter-spacing:.005em} .wall.r-gallery .placard .pm{font-family:var(--serif);color:#5a4a38}
+.wall.r-gallery .placard .pf{color:#776652} .wall.r-gallery .placard .pmore{color:#9a6b2e}
+.wall.r-gallery .wbar{background:linear-gradient(180deg,rgba(245,238,226,.85),rgba(245,238,226,0))}
+.wall.r-gallery .wbtn,.wall.r-gallery .wbar select,.wall.r-gallery .wnav{background:rgba(251,248,241,.85);color:#2a2219;border-color:rgba(60,40,20,.2)}
+.wall.r-gallery .wbar .wtitle,.wall.r-gallery .wbar .wcount{color:#2a2219;text-shadow:none}
+/* Art Gallery - Warm (key salon): deep red walls like the museum's, gilt frames hung from brass wire, a walnut floor. */
+.wall.r-salon{background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9 .03' numOctaves='2' seed='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 .16 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url%28%23n%29'/%3E%3C/svg%3E") 0 0/200px,radial-gradient(ellipse 85% 75% at 50% 40%,#6b2420,#4a1513 55%,#2a0b0a);color:#f3e6d0}
+.wall.r-salon .bay{background:none}
+.wall.r-salon .bay::before{background:radial-gradient(ellipse 34% 50% at 50% 35%,rgba(255,214,150,.30),rgba(255,200,130,.09) 55%,transparent 76%)}
+.wall.r-salon .floor{background:linear-gradient(180deg,#1a0d08 0,#1a0d08 4px,#3a2216 4px,#3a2216 9px,#100806 9px,#100806 11px,rgba(0,0,0,.5) 11px,rgba(0,0,0,0) 18px),linear-gradient(180deg,rgba(40,15,5,.15),rgba(255,200,140,.05) 60%,rgba(0,0,0,.25)),url(rooms/floor-planks.jpg) 0 11px/auto calc(100% - 11px) repeat-x,#3a2414}
+.wall.r-salon .floor::before{background:#0b0605}
+.wall.r-salon .pframe{background:linear-gradient(135deg,#7d5716 0%,#e9c46e 18%,#a87a26 36%,#f6dc93 52%,#9c6f20 70%,#dcb45d 86%,#6f4c12 100%)}
+.wall.r-salon .pframe::before{content:"";position:absolute;left:50%;width:min(44%,220px);transform:translateX(-50%);bottom:100%;height:clamp(34px,6vh,56px);pointer-events:none;
+  background:radial-gradient(circle at 50% 3px,#f0d38c 0 3px,#7a5a1e 3.6px,transparent 4.2px),linear-gradient(to bottom right,transparent calc(50% - .8px),rgba(214,180,110,.85) calc(50% - .4px),rgba(120,90,40,.85) calc(50% + .4px),transparent calc(50% + .8px)) left/50% 100% no-repeat,linear-gradient(to top right,transparent calc(50% - .8px),rgba(214,180,110,.85) calc(50% - .4px),rgba(120,90,40,.85) calc(50% + .4px),transparent calc(50% + .8px)) right/50% 100% no-repeat;filter:drop-shadow(0 3px 2px rgba(0,0,0,.45))}
+.wall.r-salon .pmat{background:#f4eddc}
+.wall.r-salon .placard{background:linear-gradient(135deg,#a77f33,#e7c983 30%,#c49a48 60%,#e2c27a);color:#2a1a08;border-radius:2px;box-shadow:inset 0 0 0 1px rgba(80,55,15,.5),inset 0 1px 0 rgba(255,245,210,.6),0 6px 14px rgba(0,0,0,.5)}
+.wall.r-salon .placard .pm{color:#3f2b10} .wall.r-salon .placard .pf{color:#4e3815} .wall.r-salon .placard .pmore{color:#5c1a10}
+/* Art Gallery - Dark (key spotlight): a dark warm room, one pool of light on each piece, slim black frames. */
+.wall.r-spotlight{background:radial-gradient(ellipse 80% 70% at 50% 40%,#2a221b,#16110d 70%),#16110d;color:#efe3cf}
+.wall.r-spotlight .bay{background:none}
+.wall.r-spotlight .bay::before{background:radial-gradient(ellipse 31% 44% at 50% 37%,rgba(255,226,175,.42),rgba(255,214,150,.14) 52%,transparent 74%)}
+.wall.r-spotlight .floor{background:linear-gradient(180deg,#0a0806 0,#0a0806 5px,transparent 5px),linear-gradient(180deg,rgba(0,0,0,.6),rgba(0,0,0,.45) 60%,rgba(0,0,0,.6)),url(rooms/floor-planks.jpg) 0 5px/auto calc(100% - 5px) repeat-x,#1a120c}
+.wall.r-spotlight .pframe{background:#0f0d0b;padding:clamp(5px,.7vw,8px);box-shadow:inset 0 0 0 1px rgba(255,255,255,.08),0 26px 50px rgba(0,0,0,.75),0 6px 14px rgba(0,0,0,.5)}
+.wall.r-spotlight .pmat{background:#f3ede1}
+.wall.r-spotlight .placard{background:none;box-shadow:none;color:#efe3cf;text-align:center;padding:2px 10px;border-top:1px solid rgba(233,196,110,.35);border-radius:0;padding-top:10px}
+.wall.r-spotlight .placard .pm{color:#cdbfa8} .wall.r-spotlight .placard .pf{color:#a99a83} .wall.r-spotlight .placard .pmore{color:#e9c46e}
 /* Starship */
 .wall.r-ship{background:repeating-linear-gradient(90deg,rgba(120,210,255,.07) 0 1px,transparent 1px 180px),repeating-linear-gradient(0deg,rgba(120,210,255,.06) 0 1px,transparent 1px 130px),linear-gradient(180deg,#05070d,#0d1424 45%,#070a12);color:#cdeeff}
 .wall.r-ship .bay::before{background:radial-gradient(ellipse 46% 60% at 50% 40%,rgba(60,190,255,.18),rgba(60,120,255,.05) 55%,transparent 75%);animation:hum 4s ease-in-out infinite}
@@ -948,7 +991,7 @@ a.st-bar:hover{background:color-mix(in srgb,var(--ink) 6%,transparent)}
 
 <script>
 "use strict";
-const APP_VERSION = "2026.12.21.9";
+const APP_VERSION = "2026.12.22.6";
 /* ============================================================
    Collection presets and data model
    ============================================================ */
@@ -2091,7 +2134,7 @@ function viewHall(id, params){
 const hallOrder = {};
 let itemNav = null;   // the list a piece page steps through with swipes / ‹ ›, and where "back" goes
 const tourSecs = () => { const v = +LS.get("cm.tourSecs", 8); return [3,5,8,12,20,30,60].includes(v) ? v : 8; };
-const ROOMS = [["museum","🏛 Museum"],["modern","⬜ Modern gallery"],["library","📚 Library"],["castle","🏰 Castle"],["haunted","👻 Haunted mansion"],["cabin","🪵 Cabin"],["greenhouse","🌿 Greenhouse"],["aquarium","🐠 Aquarium"],["diner","🍒 50s diner"],["ship","🚀 Starship"],["xmas","🎄 Christmas"],["neon","🌃 Neon arcade"]];
+const ROOMS = [["museum","🏛 Museum"],["gallery","🖼 Art Gallery - Light"],["salon","🖼 Art Gallery - Warm"],["spotlight","🖼 Art Gallery - Dark"],["modern","⬜ Modern gallery"],["library","📚 Library"],["castle","🏰 Castle"],["haunted","👻 Haunted mansion"],["cabin","🪵 Cabin"],["greenhouse","🌿 Greenhouse"],["aquarium","🐠 Aquarium"],["diner","🍒 50s diner"],["ship","🚀 Starship"],["xmas","🎄 Christmas"],["neon","🌃 Neon arcade"]];
 function viewWall(id, params){
   const c = coll(id); if(!c) return notFound();
   document.title = c.name + " · Gallery mode";
@@ -2347,9 +2390,9 @@ function viewItem(id, host){
   const facts = [];
   const add = (l, v, isPriv) => { if(v !== "" && v != null) facts.push([l, isPriv && priv ? hidden : esc(v)]); };
   const yearLate = c.yearAfter && c.fields.some(f => f.k === c.yearAfter);
-  add((c.maker || "Maker") + (makersOf(it).length > 1 && /[a-z]$/i.test(c.maker || "Maker") ? "s" : ""), byWho(it)); if(!yearLate) add("Year", it.year);
+  if(makersOf(it).length) facts.push([(c.maker || "Maker") + (makersOf(it).length > 1 && /[a-z]$/i.test(c.maker || "Maker") ? "s" : ""), andList(makersOf(it).map(whoLink))]); if(!yearLate) add("Year", it.year);
   c.fields.forEach(f => { add(f.l, (it.fields||{})[f.k], f.priv); if(yearLate && f.k === c.yearAfter) add("Year", it.year); });
-  add("Autographed", it.signed ? (it.signedBy ? "Signed by " + signedByText(it) : "Yes") : "");
+  if(it.signed) facts.push(["Autographed", signersOf(it).length ? "Signed by " + andList(signersOf(it).map(whoLink)) : "Yes"]);
   add("Release", it.bootleg ? "Bootleg (unofficial)" : ""); if(!hides(c, "condition")) add("Condition", it.condition); if(!hides(c, "qty")) add("Quantity", it.qty > 1 ? it.qty : ""); add("Barcode", it.barcode); add("Location", it.location);
   add("Acquired", [it.acquiredDate, it.source].filter(Boolean).join(" · "));
   if(it.price) facts.push(["Price paid", priv ? hidden : esc(money(it.price))]);
@@ -4293,6 +4336,29 @@ const decadeOf = i => { const y = parseInt((String(i.year||"").match(/\d{4}/)||[
 const makersOf = i => [i.maker, ...(i.makers||[])].map(x => String(x||"").trim()).filter(Boolean);
 const andList = a => a.length < 2 ? (a[0] || "") : a.slice(0, -1).join(", ") + " & " + a[a.length - 1];
 const byWho = i => andList(makersOf(i));
+// Artist pages: every piece by (or signed by) a person, across all collections. Names match ignoring case, spacing and a leading "The".
+const whoKey = s => String(s||"").toLowerCase().replace(/[‘’']/g, "'").replace(/^the\s+/, "").replace(/\s+/g, " ").trim();
+const whoLink = n => `<a class="wholink" href="#/by?n=${encodeURIComponent(n)}" title="Everything by ${esc(n)} in your collection">${esc(n)}</a>`;
+function viewBy(params){
+  const asked = params.get("n") || "", k = whoKey(asked);
+  // Show the spelling used most often in the catalog, whichever one was tapped.
+  const seen = {}; cat.items.forEach(i => [...makersOf(i), ...signersOf(i)].forEach(m => { if(whoKey(m) === k) seen[m] = (seen[m]||0) + 1; }));
+  const name = Object.keys(seen).sort((a, b) => seen[b] - seen[a])[0] || asked;
+  document.title = name + " · " + (cat.title || "The Museum");
+  const yr = i => parseInt((String(i.year||"").match(/\d{4}/)||["9999"])[0]);
+  const byYear = a => a.slice().sort((x, y) => yr(x) - yr(y) || String(x.title||"").localeCompare(String(y.title||"")));
+  const made = cat.items.filter(i => makersOf(i).some(m => whoKey(m) === k));
+  const signed = cat.items.filter(i => !made.includes(i) && signersOf(i).some(m => whoKey(m) === k));
+  const groups = cat.collections.map(c => ({c, items:byYear(made.filter(i => i.collectionId === c.id))})).filter(g => g.items.length);
+  const years = made.map(yr).filter(y => y < 9999), span = years.length ? (Math.min(...years) === Math.max(...years) ? String(years[0]) : Math.min(...years) + "–" + Math.max(...years)) : "";
+  paint(`<div class="crumbs"><a href="#/">Museum</a> › ${esc(name)}</div>
+  <section class="hero" style="padding-top:4px;padding-bottom:10px"><h1>${esc(name)}</h1>
+    <div class="stats"><span><b>${made.length}</b>${made.length === 1 ? "piece" : "pieces"}</span>${groups.length > 1 ? `<span><b>${groups.length}</b>collections</span>` : ""}${span ? `<span><b>${esc(span)}</b></span>` : ""}${signed.length ? `<span><b>${signed.length}</b>signed</span>` : ""}</div></section>
+  ${groups.map(g => `<div class="section-title"><h2>${g.c.icon} ${esc(g.c.name)}</h2><span>${g.items.length} ${g.items.length === 1 ? "piece" : "pieces"}</span></div><div class="grid">${g.items.map(plate).join("")}</div>`).join("")}
+  ${signed.length ? `<div class="section-title"><h2>✍ Signed by ${esc(name)}</h2><span>${signed.length} ${signed.length === 1 ? "piece" : "pieces"}</span></div><div class="grid">${byYear(signed).map(plate).join("")}</div>` : ""}
+  ${made.length || signed.length ? "" : `<div class="empty">Nothing by “${esc(name)}” in your collection.</div>`}`);
+  hydrate(app);
+}
 function multiInput(id, name, value, choices){
   return `<div class="multi" data-multi data-choices="${esc(JSON.stringify(choices||[]))}"><input type="hidden" name="${name}" value="${esc(splitMulti(value).join(", "))}">
     <div class="mchips"></div><div class="inrow"><input id="${id}" class="madd" placeholder="Type one and press Add" autocapitalize="words" enterkeyhint="done"><button type="button" class="iconbtn" data-madd>＋ Add</button></div>
@@ -6063,6 +6129,7 @@ function route(){
   if(parts[0]==="report") return viewReport();
   if(parts[0]==="stats") return viewStats();
   if(parts[0]==="letgo") return viewLetGo();
+  if(parts[0]==="by") return viewBy(params);
   if(parts[0]==="ask") return viewAsk(params);
   if(parts[0]==="gallery") return viewGallery(parts[1]);
   if(parts[0]==="wall") return viewWall(parts[1], params);
