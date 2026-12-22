@@ -442,7 +442,11 @@ ol.tracks li.tgap{display:block;padding:0;height:10px;border-bottom:0}
 .wall.r-gallery .bay::before{background:radial-gradient(ellipse 32% 46% at 50% 38%,rgba(255,240,212,.8),rgba(255,230,190,.3) 52%,transparent 76%)}
 .wall:is(.r-gallery,.r-spotlight) .bay::after{content:"";position:absolute;z-index:0;inset:0;pointer-events:none;background:radial-gradient(ellipse 30% 75% at 50% -6%,rgba(255,236,200,.42),rgba(255,236,200,.12) 55%,transparent 78%)}
 .wall.r-spotlight .bay::after{background:radial-gradient(ellipse 26% 75% at 50% -6%,rgba(255,222,165,.2),rgba(255,222,165,.06) 55%,transparent 78%)}
-.wall.r-gallery .floor{background:linear-gradient(180deg,#f3ece0 0,#f3ece0 7px,rgba(60,35,15,.55) 7px,rgba(60,35,15,0) 13px),linear-gradient(180deg,rgba(255,240,215,.12),rgba(60,35,15,.18)),linear-gradient(rgba(226,170,104,.62),rgba(226,170,104,.62)),url(rooms/boards.jpg) 0 0/260px,#a87a48;background-blend-mode:normal,normal,screen,normal}
+.wall.r-gallery .floor{background:linear-gradient(180deg,#f3ece0 0,#f3ece0 7px,#d9ccb6 7px,#d9ccb6 8px,transparent 8px)}
+/* The clean rooms' floors are drawn in perspective (boards run away from you), so they read as a floor, not wall panelling. */
+.wall:is(.r-gallery,.r-salon,.r-spotlight) .floor{height:8vh;overflow:hidden}
+.wall:is(.r-gallery,.r-salon,.r-spotlight) .floor::after{content:"";position:absolute;top:8px;left:-150%;right:-150%;height:420%;transform:perspective(var(--fp,420px)) rotateX(var(--fr,-55deg));transform-origin:50% 0;pointer-events:none}
+.wall.r-gallery .floor::after{background:linear-gradient(180deg,rgba(60,35,15,.5),rgba(60,35,15,0) 6%),linear-gradient(180deg,rgba(255,240,215,0) 10%,rgba(255,240,215,.16) 45%,rgba(60,35,15,.2)),linear-gradient(rgba(226,170,104,.62),rgba(226,170,104,.62)),url(rooms/boards.jpg) calc(var(--sx,0) * -1px) 0/260px,#a87a48;background-blend-mode:normal,normal,screen,normal}
 .wall.r-gallery .floor::before{background:#bfae94}
 .wall.r-gallery .pframe{background:linear-gradient(90deg,#b88a52,#d8b37f 22%,#c39a63 48%,#dcbb8a 74%,#b5864d);padding:clamp(6px,.9vw,10px);border-radius:1px;box-shadow:inset 0 0 0 1px rgba(80,50,20,.45),inset 0 0 0 2px rgba(255,240,210,.35),0 20px 38px rgba(70,45,20,.3),0 4px 10px rgba(70,45,20,.25)}
 .wall.r-gallery .pmat{background:#fbf8f1;box-shadow:inset 0 1px 4px rgba(60,40,20,.22)}
@@ -457,7 +461,8 @@ ol.tracks li.tgap{display:block;padding:0;height:10px;border-bottom:0}
 .wall.r-salon{background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9 .03' numOctaves='2' seed='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 .16 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url%28%23n%29'/%3E%3C/svg%3E") 0 0/200px,radial-gradient(ellipse 85% 75% at 50% 40%,#6b2420,#4a1513 55%,#2a0b0a);color:#f3e6d0}
 .wall.r-salon .bay{background:none}
 .wall.r-salon .bay::before{background:radial-gradient(ellipse 34% 50% at 50% 35%,rgba(255,214,150,.30),rgba(255,200,130,.09) 55%,transparent 76%)}
-.wall.r-salon .floor{background:linear-gradient(180deg,#1a0d08 0,#1a0d08 4px,#3a2216 4px,#3a2216 9px,#100806 9px,#100806 11px,transparent 11px),linear-gradient(180deg,rgba(40,15,5,.25),rgba(0,0,0,.55)),url(rooms/boards.jpg) 0 0/240px,#3a2414}
+.wall.r-salon .floor{background:linear-gradient(180deg,#1a0d08 0,#1a0d08 4px,#3a2216 4px,#3a2216 9px,#100806 9px,#100806 11px,transparent 11px)}
+.wall.r-salon .floor::after{top:11px;background:linear-gradient(180deg,rgba(0,0,0,.6),rgba(0,0,0,0) 8%),linear-gradient(180deg,rgba(40,15,5,.3),rgba(255,200,140,.06) 50%,rgba(0,0,0,.45)),url(rooms/boards.jpg) calc(var(--sx,0) * -1px) 0/240px,#3a2414}
 .wall.r-salon .floor::before{background:#0b0605}
 .wall.r-salon .pframe{background:linear-gradient(135deg,#7d5716 0%,#e9c46e 18%,#a87a26 36%,#f6dc93 52%,#9c6f20 70%,#dcb45d 86%,#6f4c12 100%)}
 .wall.r-salon .pframe::before{content:"";position:absolute;left:50%;width:min(44%,220px);transform:translateX(-50%);bottom:100%;height:clamp(34px,6vh,56px);pointer-events:none;
@@ -469,7 +474,8 @@ ol.tracks li.tgap{display:block;padding:0;height:10px;border-bottom:0}
 .wall.r-spotlight{background:radial-gradient(ellipse 80% 70% at 50% 40%,#2a221b,#16110d 70%),#16110d;color:#efe3cf}
 .wall.r-spotlight .bay{background:none}
 .wall.r-spotlight .bay::before{background:radial-gradient(ellipse 31% 44% at 50% 37%,rgba(255,226,175,.42),rgba(255,214,150,.14) 52%,transparent 74%)}
-.wall.r-spotlight .floor{background:linear-gradient(180deg,#0a0806 0,#0a0806 5px,transparent 5px),linear-gradient(180deg,rgba(0,0,0,.55),rgba(0,0,0,.78)),url(rooms/boards.jpg) 0 0/240px,#1a120c}
+.wall.r-spotlight .floor{background:linear-gradient(180deg,#0a0806 0,#0a0806 5px,transparent 5px)}
+.wall.r-spotlight .floor::after{top:5px;background:linear-gradient(180deg,rgba(0,0,0,.6),rgba(0,0,0,.4) 40%,rgba(0,0,0,.7)),url(rooms/boards.jpg) calc(var(--sx,0) * -1px) 0/240px,#1a120c}
 .wall.r-spotlight .pframe{background:#0f0d0b;padding:clamp(5px,.7vw,8px);box-shadow:inset 0 0 0 1px rgba(255,255,255,.08),0 26px 50px rgba(0,0,0,.75),0 6px 14px rgba(0,0,0,.5)}
 .wall.r-spotlight .pmat{background:#f3ede1}
 .wall.r-spotlight .placard{background:none;box-shadow:none;color:#efe3cf;text-align:center;padding:2px 10px;border-top:1px solid rgba(233,196,110,.35);border-radius:0;padding-top:10px}
@@ -987,7 +993,7 @@ a.st-bar:hover{background:color-mix(in srgb,var(--ink) 6%,transparent)}
 
 <script>
 "use strict";
-const APP_VERSION = "2026.12.22.1";
+const APP_VERSION = "2026.12.22.2";
 /* ============================================================
    Collection presets and data model
    ============================================================ */
